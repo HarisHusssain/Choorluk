@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:delicious_stop/features/details_screen.dart';
 import 'package:delicious_stop/features/menu_screen.dart';
 import 'package:delicious_stop/services/menu_api_services.dart';
+import 'package:delicious_stop/services/restaurant_api_service.dart';
+import 'package:delicious_stop/theme/choorluk_theme.dart';
 import 'package:flutter/material.dart';
 
 class TodaysDealsGrid extends StatefulWidget {
@@ -22,10 +24,6 @@ class TodaysDealsGrid extends StatefulWidget {
 }
 
 class TodaysDealsGridState extends State<TodaysDealsGrid> {
-  static const Color darkCharcoal = Color(0xFF1C1815);
-  static const Color primaryRed = Color(0xFFD81330);
-  static const Color pinkAccent = Color(0xFFFBC9C9);
-  static const Color borderStone = Color(0xFFE8E1D9);
   static const int _maxDealsCount = 4;
 
   final PageController _pageController = PageController();
@@ -97,8 +95,9 @@ class TodaysDealsGridState extends State<TodaysDealsGrid> {
   }
 
   bool _isValidRemoteUrl(String? url) {
-    if (url == null) return false;
-    final trimmed = url.trim();
+    final resolved = resolveMediaUrl(url);
+    if (resolved == null) return false;
+    final trimmed = resolved.trim();
     if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
       return false;
     }
@@ -144,9 +143,9 @@ class TodaysDealsGridState extends State<TodaysDealsGrid> {
               : const [];
 
           final int idx = loadedDeals.length;
-          final String? rawImage = apiItem.image?.trim();
-          final String resolvedImage = _isValidRemoteUrl(rawImage)
-              ? rawImage!
+          final String? resolvedImage = resolveMediaUrl(apiItem.image);
+          final String finalImage = _isValidRemoteUrl(resolvedImage)
+              ? resolvedImage!
               : fallbackImages[idx % fallbackImages.length];
 
           loadedDeals.add(
@@ -156,7 +155,7 @@ class TodaysDealsGridState extends State<TodaysDealsGrid> {
               subtitle: desc.isNotEmpty ? desc : catName,
               price: apiItem.price ?? 0,
               category: catName,
-              imagePath: resolvedImage,
+              imagePath: finalImage,
               dealItems: parsedDealItems,
               isDeal: true,
             ),
@@ -181,37 +180,60 @@ class TodaysDealsGridState extends State<TodaysDealsGrid> {
     }
   }
 
-  String _formatPrice(int price) {
-    return price.toString().replaceAllMapped(
-      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-          (Match m) => '${m[1]},',
-    );
-  }
-
   Widget _buildDealMedia(String imagePath) {
-    final trimmed = imagePath.trim();
+    final trimmed = (resolveMediaUrl(imagePath) ?? imagePath).trim();
+    Widget photo;
+
     if (_isValidRemoteUrl(trimmed)) {
-      return Image.network(
+      photo = Image.network(
         trimmed,
         fit: BoxFit.cover,
+        alignment: Alignment.center,
         errorBuilder: (_, _, _) => _mediaFallback(),
       );
-    }
-    if (trimmed.startsWith('assets/')) {
-      return Image.asset(
+    } else if (trimmed.startsWith('assets/')) {
+      photo = Image.asset(
         trimmed,
         fit: BoxFit.cover,
+        alignment: Alignment.center,
         errorBuilder: (_, _, _) => _mediaFallback(),
       );
+    } else {
+      photo = _mediaFallback();
     }
-    return _mediaFallback();
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        photo,
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              colors: [
+                ChoorlukColors.brandBurgundy,
+                ChoorlukColors.brandBurgundy.withValues(alpha: 0.68),
+                ChoorlukColors.brandBurgundy.withValues(alpha: 0.20),
+                Colors.transparent,
+              ],
+              stops: const [0.0, 0.10, 0.22, 0.35],
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _mediaFallback() {
     return Container(
-      color: const Color(0xFF2B2520),
+      color: ChoorlukColors.brandEspresso,
       alignment: Alignment.center,
-      child: const Icon(Icons.fastfood_rounded, color: pinkAccent, size: 32),
+      child: const Icon(
+        Icons.fastfood_rounded,
+        color: ChoorlukColors.accentGold,
+        size: 32,
+      ),
     );
   }
 
@@ -219,8 +241,10 @@ class TodaysDealsGridState extends State<TodaysDealsGrid> {
   Widget build(BuildContext context) {
     if (_isLoading && _deals.isEmpty) {
       return const SizedBox(
-        height: 128,
-        child: Center(child: CircularProgressIndicator(color: primaryRed)),
+        height: 152,
+        child: Center(
+          child: CircularProgressIndicator(color: ChoorlukColors.brandCrimson),
+        ),
       );
     }
 
@@ -229,8 +253,14 @@ class TodaysDealsGridState extends State<TodaysDealsGrid> {
 
     return Column(
       children: [
-        SizedBox(
-          height: 132,
+        Container(
+          height: 152,
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: ChoorlukColors.brandBurgundy,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          clipBehavior: Clip.antiAlias,
           child: PageView.builder(
             controller: _pageController,
             itemCount: count,
@@ -238,6 +268,7 @@ class TodaysDealsGridState extends State<TodaysDealsGrid> {
             itemBuilder: (context, index) {
               final deal = _deals[index];
               return GestureDetector(
+                behavior: HitTestBehavior.opaque,
                 onTap: () async {
                   final int? addedQty =
                   await showItemDetailsSheet(context, deal);
@@ -248,86 +279,82 @@ class TodaysDealsGridState extends State<TodaysDealsGrid> {
                     }
                   }
                 },
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: darkCharcoal,
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        flex: 5,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'FEATURED DEAL',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700,
-                                  color: pinkAccent,
-                                  letterSpacing: 0.8,
-                                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      flex: 38,
+                      child: Container(
+                        color: ChoorlukColors.brandBurgundy,
+                        padding: const EdgeInsets.fromLTRB(14, 14, 4, 14),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'FEATURED DEAL',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: ChoorlukTypography.labelSm(
+                                color: ChoorlukColors.accentGold,
+                              ).copyWith(
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.9,
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                deal.title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w900,
-                                  color: Colors.white,
-                                  height: 1.12,
-                                ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              deal.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: ChoorlukTypography.headlineSm(
+                                color: Colors.white,
+                              ).copyWith(
+                                fontSize: 20,
+                                height: 1.12,
                               ),
-                              const SizedBox(height: 6),
-                              Text(
-                                'PKR ${_formatPrice(deal.price)}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w800,
-                                  color: Colors.white,
-                                ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              ChoorlukTheme.formatPrice(deal.price),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: ChoorlukTypography.titleMd(
+                                color: Colors.white,
+                              ).copyWith(
+                                fontWeight: FontWeight.w700,
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ),
-                      Expanded(
-                        flex: 5,
-                        child: SizedBox.expand(
-                          child: _buildDealMedia(deal.imagePath),
-                        ),
+                    ),
+                    Expanded(
+                      flex: 62,
+                      child: SizedBox.expand(
+                        child: _buildDealMedia(deal.imagePath),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               );
             },
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: ChoorlukSpacing.gutterSm),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: List.generate(count, (i) {
             final selected = i == activeIndex;
             return AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
+              duration: ChoorlukMotion.stateChangeDuration,
               margin: const EdgeInsets.symmetric(horizontal: 2.5),
               width: selected ? 18 : 5,
               height: 5,
               decoration: BoxDecoration(
-                color: selected ? primaryRed : borderStone,
-                borderRadius: BorderRadius.circular(4),
+                color: selected
+                    ? ChoorlukColors.brandCrimson
+                    : ChoorlukColors.lightOutlineVariant,
+                borderRadius: ChoorlukRadius.badgeBorderRadius,
               ),
             );
           }),

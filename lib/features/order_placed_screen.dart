@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:delicious_stop/features/main_navigation_screen.dart';
 import 'package:delicious_stop/features/order_tracking_screen.dart';
+import 'package:delicious_stop/services/menu_api_services.dart';
 
 class OrderPlacedScreen extends StatelessWidget {
   final String orderId;
@@ -12,7 +13,10 @@ class OrderPlacedScreen extends StatelessWidget {
   final String deliveryAddress;
   final int itemCount;
   final int totalAmount;
+  final int deliveryFee;
   final String specialInstructions;
+  final String restaurantName;
+  final String currency;
 
   const OrderPlacedScreen({
     super.key,
@@ -24,19 +28,66 @@ class OrderPlacedScreen extends StatelessWidget {
     required this.deliveryAddress,
     required this.itemCount,
     required this.totalAmount,
+    this.deliveryFee = 0,
     this.specialInstructions = '',
+    this.restaurantName = '',
+    this.currency = 'PKR',
   });
 
   static const Color bgCream = Color(0xFFFAF8F5);
+  static const Color surfaceWhite = Color(0xFFFFFFFF);
   static const Color darkCharcoal = Color(0xFF1C1815);
+  static const Color mutedText = Color(0xFF665D55);
   static const Color primaryRed = Color(0xFFD81330);
+  static const Color softRoseBg = Color(0xFFFDF1F2);
+  static const Color softSandBg = Color(0xFFF4EFE6);
+  static const Color softPillBg = Color(0xFFF3F1EC);
+  static const Color borderStone = Color(0xFFE8E1D9);
+
+  List<String> get _orderCodes {
+    return orderId
+        .split(',')
+        .map((c) => c.trim())
+        .where((c) => c.isNotEmpty)
+        .toList();
+  }
+
+  bool get _isMultiOrder => _orderCodes.length > 1;
+
+  String get _primaryOrderCode {
+    final codes = _orderCodes;
+    return codes.isNotEmpty ? codes.first : orderId.trim();
+  }
+
+  String get _resolvedRestaurantName {
+    if (restaurantName.trim().isNotEmpty) return restaurantName.trim();
+    if (_isMultiOrder) return '${_orderCodes.length} restaurants';
+    if (MenuApiService.activeRestaurantName.trim().isNotEmpty) {
+      return MenuApiService.activeRestaurantName.trim();
+    }
+    return 'Hilton Restaurant';
+  }
+
+  String get _fulfillmentLabel {
+    final normalized = orderType.trim().toLowerCase().replaceAll('_', '-');
+    if (normalized == 'delivery') return 'Delivery';
+    if (normalized == 'dine-in') return 'Dine-in';
+    return 'Pickup';
+  }
+
+  String _formatPrice(int amount) {
+    return amount.toString().replaceAllMapped(
+      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+          (Match m) => '${m[1]},',
+    );
+  }
 
   void _goToTracking(BuildContext context) {
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => OrderTrackingScreen(
-          orderId: orderId,
+          orderId: _primaryOrderCode,
           trackingToken: trackingToken,
           orderType: orderType,
           customerName: customerName,
@@ -61,20 +112,80 @@ class OrderPlacedScreen extends StatelessWidget {
   }
 
   void _copyOrderId(BuildContext context) {
-    if (orderId.trim().isEmpty) return;
-    Clipboard.setData(ClipboardData(text: orderId));
+    final cleaned = orderId.trim();
+    if (cleaned.isEmpty) return;
+    Clipboard.setData(ClipboardData(text: cleaned));
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text('Order ID $orderId copied!'),
+          backgroundColor: darkCharcoal,
+          content: Text(
+            _isMultiOrder
+                ? 'Order codes ($cleaned) copied!'
+                : 'Order ID $cleaned copied!',
+          ),
           duration: const Duration(seconds: 2),
         ),
       );
   }
 
+  Widget _buildOrderCodesWidget(BuildContext context) {
+    final codes = _orderCodes;
+    if (codes.length <= 1) {
+      return GestureDetector(
+        onTap: () => _copyOrderId(context),
+        child: Text(
+          _primaryOrderCode,
+          softWrap: true,
+          style: const TextStyle(
+            fontSize: 19,
+            fontWeight: FontWeight.w900,
+            color: darkCharcoal,
+          ),
+        ),
+      );
+    }
+
+    return GestureDetector(
+      onTap: () => _copyOrderId(context),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: codes
+            .map(
+              (code) => Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 8,
+              vertical: 4,
+            ),
+            decoration: BoxDecoration(
+              color: softPillBg,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: borderStone),
+            ),
+            child: Text(
+              code,
+              style: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
+                color: darkCharcoal,
+              ),
+            ),
+          ),
+        )
+            .toList(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final int itemsSubtotal = (totalAmount - deliveryFee).clamp(0, 1 << 30);
+    final String sentMessage = _isMultiOrder
+        ? "We've sent your orders to $_resolvedRestaurantName."
+        : "We've sent your order to $_resolvedRestaurantName.";
+
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
@@ -85,174 +196,292 @@ class OrderPlacedScreen extends StatelessWidget {
       child: Scaffold(
         backgroundColor: bgCream,
         body: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
+          child: Column(
+            children: [
+              Container(
+                height: 58,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                color: bgCream,
+                child: Row(
                   children: [
-                    // 1. Soft Green Checkmark Circle
-                    Container(
-                      width: 82,
-                      height: 82,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFDCEAD9),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: const Color(0xFF8BB883),
-                          width: 1.5,
-                        ),
+                    Material(
+                      color: surfaceWhite,
+                      shape: const CircleBorder(
+                        side: BorderSide(color: borderStone),
                       ),
-                      child: const Icon(
-                        Icons.check_rounded,
-                        color: Color(0xFF3A8E3D),
-                        size: 40,
-                      ),
-                    ),
-
-                    const SizedBox(height: 22),
-
-                    // 2. "Order placed!" Heading
-                    const Text(
-                      'Order placed!',
-                      style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w900,
-                        color: darkCharcoal,
-                      ),
-                    ),
-
-                    const SizedBox(height: 8),
-
-                    // 3. Subtitle
-                    Text(
-                      'The kitchen has received your order.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: Colors.grey.shade700,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    // 4. Order ID Pill (Tap to copy)
-                    GestureDetector(
-                      onTap: () => _copyOrderId(context),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(color: Colors.grey.shade200),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.03),
-                              blurRadius: 6,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        child: Text(
-                          orderId,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.8,
-                            color: Colors.grey.shade700,
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => _backToMenu(context),
+                        child: const SizedBox(
+                          width: 40,
+                          height: 40,
+                          child: Icon(
+                            Icons.close,
+                            size: 18,
+                            color: darkCharcoal,
                           ),
                         ),
                       ),
                     ),
-
-                    const SizedBox(height: 18),
-
-                    // 5. Red Link -> Opens live OrderTrackingScreen
-                    GestureDetector(
-                      onTap: () => _goToTracking(context),
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 6, horizontal: 12),
-                        child: Text(
-                          'Track your order live',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: primaryRed,
-                          ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Text(
+                        'Order confirmation',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w900,
+                          color: darkCharcoal,
                         ),
                       ),
                     ),
-
-                    const SizedBox(height: 28),
-
-                    // 6. Full-width Red "Back to menu" Button
-                    SizedBox(
-                      width: double.infinity,
-                      height: 52,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: primaryRed,
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                        onPressed: () => _backToMenu(context),
-                        child: const Text(
-                          'Back to menu',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 30),
-
-                    // 7. "POWERED BY چورلک" Pill Badge
+                  ],
+                ),
+              ),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+                  children: [
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 10,
+                        horizontal: 18,
+                        vertical: 22,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(24),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.05),
-                            blurRadius: 10,
-                            offset: const Offset(0, 3),
+                        color: softRoseBg,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Column(
+                        children: [
+                          Container(
+                            width: 56,
+                            height: 56,
+                            decoration: const BoxDecoration(
+                              color: primaryRed,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.check,
+                              color: surfaceWhite,
+                              size: 28,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'ORDER PLACED',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.9,
+                              color: primaryRed,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          const Text(
+                            "You're all set!",
+                            style: TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.w900,
+                              color: darkCharcoal,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            sentMessage,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: mutedText,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
                         ],
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
+                    ),
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: surfaceWhite,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: borderStone),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            'POWERED BY',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.9,
-                              color: Colors.grey.shade600,
-                            ),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      _isMultiOrder ? 'ORDER CODES' : 'ORDER CODE',
+                                      style: const TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 0.7,
+                                        color: mutedText,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    _buildOrderCodesWidget(context),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: softPillBg,
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      _fulfillmentLabel == 'Delivery'
+                                          ? Icons.local_shipping_outlined
+                                          : Icons.storefront_outlined,
+                                      size: 14,
+                                      color: darkCharcoal,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      _fulfillmentLabel,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: darkCharcoal,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 8),
-                          const Text(
-                            'چورلک',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w900,
-                              color: primaryRed,
-                              height: 1.1,
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 12),
+                            child: Divider(height: 1, color: borderStone),
+                          ),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '$itemCount ${itemCount == 1 ? 'item' : 'items'} · $_resolvedRestaurantName',
+                                  softWrap: true,
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    color: mutedText,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Text(
+                                '$currency${_formatPrice(itemsSubtotal)}',
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: darkCharcoal,
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (deliveryFee > 0) ...[
+                            const SizedBox(height: 8),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text(
+                                  'Delivery fee',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    color: mutedText,
+                                  ),
+                                ),
+                                Text(
+                                  '$currency${_formatPrice(deliveryFee)}',
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: darkCharcoal,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 12),
+                            child: Divider(height: 1, color: borderStone),
+                          ),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'Total',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                  color: darkCharcoal,
+                                ),
+                              ),
+                              Text(
+                                '$currency${_formatPrice(totalAmount)}',
+                                style: const TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w900,
+                                  color: primaryRed,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: softSandBg,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.payments_outlined,
+                            size: 18,
+                            color: darkCharcoal,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Cash on delivery',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: darkCharcoal,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Have $currency${_formatPrice(totalAmount)} ready. This order is saved on this device.',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    height: 17 / 12.5,
+                                    color: mutedText,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
@@ -261,7 +490,40 @@ class OrderPlacedScreen extends StatelessWidget {
                   ],
                 ),
               ),
-            ),
+              Container(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+                color: bgCream,
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: primaryRed,
+                      foregroundColor: surfaceWhite,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                    onPressed: () => _goToTracking(context),
+                    child: const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          'Track order',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        SizedBox(width: 6),
+                        Icon(Icons.chevron_right, size: 18),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

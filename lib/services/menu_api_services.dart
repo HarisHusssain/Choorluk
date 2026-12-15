@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:delicious_stop/config/api_config.dart';
 import 'package:delicious_stop/features/menu_response_model.dart';
+import 'package:delicious_stop/services/restaurant_api_service.dart';
 
 class MenuApiService {
   static const String baseUrl = ApiConfig.baseUrl;
@@ -52,7 +53,7 @@ class MenuApiService {
       activeRestaurantDeliveryFee = deliveryFee;
     }
     if (cover != null && cover.trim().isNotEmpty) {
-      activeRestaurantCover = cover.trim();
+      activeRestaurantCover = resolveMediaUrl(cover) ?? cover.trim();
     }
   }
 
@@ -128,7 +129,9 @@ class MenuApiService {
                 ratingAvg: (ratingMap?['avg'] as num?)?.toDouble(),
                 ratingCount: (ratingMap?['count'] as num?)?.toInt() ?? 0,
                 deliveryFee: (selected?['delivery_fee'] as num?)?.toInt() ?? 0,
-                cover: (selected?['cover'] ?? selected?['logo'])?.toString(),
+                cover: resolveMediaUrl(
+                  (selected?['cover'] ?? selected?['logo'])?.toString(),
+                ),
               );
               return slug;
             }
@@ -201,9 +204,11 @@ class MenuApiService {
           ratingAvg: r?.rating?.avg,
           ratingCount: r?.rating?.count ?? 0,
           deliveryFee: r?.deliveryFee ?? 0,
-          cover: (r?.cover?.trim().isNotEmpty == true)
-              ? r?.cover?.trim()
-              : r?.logo?.trim(),
+          cover: resolveMediaUrl(
+            (r?.cover?.trim().isNotEmpty == true)
+                ? r?.cover?.trim()
+                : r?.logo?.trim(),
+          ),
         );
 
         debugPrint(

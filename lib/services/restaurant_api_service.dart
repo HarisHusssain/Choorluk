@@ -3,6 +3,25 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:delicious_stop/config/api_config.dart';
 
+/// Replace with your LAN IP or reachable origin during local testing if
+/// images are not hosted under https://hub.choorluk.com.
+const String _reachableMediaOrigin = 'https://hub.choorluk.com';
+
+String? resolveMediaUrl(String? rawUrl) {
+  final trimmed = rawUrl?.trim() ?? '';
+  if (trimmed.isEmpty) return null;
+
+  final uri = Uri.tryParse(trimmed);
+  if (uri != null && (uri.host == 'localhost' || uri.host == '127.0.0.1')) {
+    return trimmed.replaceFirst(
+      RegExp(r'^https?://(localhost|127\.0\.0\.1)(:\d+)?'),
+      _reachableMediaOrigin,
+    );
+  }
+
+  return trimmed;
+}
+
 class RestaurantRating {
   final double? avg;
   final int count;
@@ -76,8 +95,8 @@ class RestaurantSummary {
       slug: json['slug'] as String? ?? '',
       name: json['name'] as String? ?? 'Restaurant',
       city: json['city'] as String? ?? '',
-      logo: json['logo'] as String?,
-      cover: json['cover'] as String?,
+      logo: resolveMediaUrl(json['logo'] as String?),
+      cover: resolveMediaUrl(json['cover'] as String?),
       currency: json['currency'] as String? ?? 'PKR',
       isOpen: _parseBool(json['is_open']),
       deliveryEnabled: _parseBool(json['delivery_enabled']),
@@ -172,7 +191,7 @@ class DishItemCard {
       description: json['description'] as String?,
       price: (json['price'] as num?)?.toInt() ?? 0,
       currency: json['currency'] as String? ?? 'PKR',
-      image: json['image'] as String?,
+      image: resolveMediaUrl(json['image'] as String?),
       isDeal: json['is_deal'] as bool? ?? false,
       popular: json['popular'] as bool? ?? false,
       isAvailable: json['is_available'] as bool? ?? true,

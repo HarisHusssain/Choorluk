@@ -1,11 +1,26 @@
 import 'dart:async';
+import 'package:delicious_stop/features/main_navigation_screen.dart';
+import 'package:delicious_stop/services/local_orders_storage.dart';
+import 'package:delicious_stop/services/order_api_service.dart';
+import 'package:delicious_stop/theme/choorluk_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:delicious_stop/services/local_orders_storage.dart';
-import 'package:delicious_stop/services/order_api_service.dart';
-import 'package:delicious_stop/features/main_navigation_screen.dart';
+
+class RestaurantReviewEntry {
+  final String reviewerName;
+  final int rating;
+  final String comment;
+  final String badgeLabel;
+
+  const RestaurantReviewEntry({
+    required this.reviewerName,
+    required this.rating,
+    required this.comment,
+    required this.badgeLabel,
+  });
+}
 
 class OrderTrackingScreen extends StatefulWidget {
   final String orderId;
@@ -37,11 +52,9 @@ class OrderTrackingScreen extends StatefulWidget {
 
 class _OrderTrackingScreenState extends State<OrderTrackingScreen>
     with WidgetsBindingObserver {
-  static const Color bgCream = Color(0xFFFAF8F5);
-  static const Color darkCharcoal = Color(0xFF1C1815);
-  static const Color primaryRed = Color(0xFFD81330);
-  static const Color nextStepBorder = Color(0xFF9CA3AF);
-  static const Color inactiveTrack = Color(0xFFD1D5DB);
+  static const Color softRoseBg = Color(0xFFFDF1F2);
+  static const Color softGreenBg = Color(0xFFE7F5EC);
+  static const Color greenText = Color(0xFF2E8B57);
   static const Duration _pollInterval = Duration(seconds: 10);
 
   final TextEditingController _trackIdController = TextEditingController();
@@ -49,7 +62,10 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
 
   String _activeOrderId = '';
   String _activeTrackingToken = '';
+  bool _showManualTracker = false;
   bool _showTokenField = false;
+  bool _showReceiptExpanded = false;
+  bool _reviewSubmitted = false;
 
   Timer? _pollTimer;
   OrderTrackingResponse? _tracking;
@@ -76,6 +92,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
       _pollTimer?.cancel();
       _tracking = null;
       _error = null;
+      _reviewSubmitted = false;
       _syncFromWidget();
       _initTracking();
     }
@@ -99,6 +116,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
     } else {
       setState(() {
         _isLoading = false;
+        _showManualTracker = true;
       });
     }
   }
@@ -168,6 +186,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
       _activeTrackingToken = token;
       _tracking = null;
       _error = null;
+      _reviewSubmitted = false;
       _isLoading = true;
     });
 
@@ -213,6 +232,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
         _isLoading = false;
         _error = message;
         if (_activeTrackingToken.isEmpty) {
+          _showManualTracker = true;
           _showTokenField = true;
         }
       });
@@ -228,6 +248,16 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri);
     }
+  }
+
+  void _backToMenu() {
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const MainNavigationScreen(initialIndex: 1),
+      ),
+          (route) => false,
+    );
   }
 
   void _openRiderLocationSheet() {
@@ -248,9 +278,11 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
 
     showModalBottomSheet(
       context: context,
-      backgroundColor: bgCream,
+      backgroundColor: ChoorlukColors.brandAlabaster,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(ChoorlukRadius.xl),
+        ),
       ),
       builder: (ctx) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
@@ -261,8 +293,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: Colors.grey.shade300,
-                borderRadius: BorderRadius.circular(4),
+                color: ChoorlukColors.lightOutlineVariant,
+                borderRadius: ChoorlukRadius.badgeBorderRadius,
               ),
             ),
             const SizedBox(height: 12),
@@ -271,19 +303,20 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
               children: [
                 Text(
                   '$riderName • Live Location',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w900,
-                    color: darkCharcoal,
+                  style: ChoorlukTypography.titleMd(
+                    color: ChoorlukColors.brandEspresso,
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.close, color: darkCharcoal),
+                  icon: const Icon(
+                    Icons.close,
+                    color: ChoorlukColors.brandEspresso,
+                  ),
                   onPressed: () => Navigator.pop(ctx),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: ChoorlukSpacing.gutterSm),
             RiderLiveMapCard(
               riderLat: lat,
               riderLng: lng,
@@ -295,11 +328,11 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
               height: 46,
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: darkCharcoal,
-                  side: BorderSide(color: Colors.grey.shade300),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+                  foregroundColor: ChoorlukColors.brandEspresso,
+                  side: const BorderSide(
+                    color: ChoorlukColors.lightOutlineVariant,
                   ),
+                  shape: const StadiumBorder(),
                 ),
                 onPressed: () async {
                   final uri = Uri.parse(
@@ -310,9 +343,11 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
                   }
                 },
                 icon: const Icon(Icons.open_in_new, size: 18),
-                label: const Text(
+                label: Text(
                   'Open in Google Maps',
-                  style: TextStyle(fontWeight: FontWeight.bold),
+                  style: ChoorlukTypography.labelLg(
+                    color: ChoorlukColors.brandEspresso,
+                  ),
                 ),
               ),
             ),
@@ -320,6 +355,38 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
         ),
       ),
     );
+  }
+
+  String _bannerSubtitleForStatus(String status) {
+    if (_activeOrderId.isEmpty) {
+      return 'Enter an order ID above to start live tracking.';
+    }
+    if (status == 'completed') {
+      return '$_activeOrderId · Paid in cash';
+    }
+    if (_tracking?.cancelReason != null &&
+        _tracking!.cancelReason!.trim().isNotEmpty) {
+      return _tracking!.cancelReason!.trim();
+    }
+    switch (status) {
+      case 'placed':
+      case 'received':
+        return 'Waiting for the restaurant to accept your order.';
+      case 'accepted':
+        return 'The restaurant accepted your order.';
+      case 'preparing':
+        return 'The kitchen is preparing your food.';
+      case 'ready':
+        return _isDelivery
+            ? 'Your order is ready for rider pickup.'
+            : 'Your order is ready.';
+      case 'out_for_delivery':
+        return 'Your rider has picked up your order.';
+      default:
+        return _isDelivery
+            ? 'Tracking your delivery order.'
+            : 'Tracking your order.';
+    }
   }
 
   String get _effectiveOrderType => _tracking?.type ?? widget.orderType;
@@ -334,9 +401,9 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
   List<({String key, String title})> get _steps {
     if (_isDelivery) {
       return const [
-        (key: 'placed', title: 'Order received'),
-        (key: 'accepted', title: 'Accepted by kitchen'),
-        (key: 'preparing', title: 'Preparing your food'),
+        (key: 'placed', title: 'Sent to restaurant'),
+        (key: 'accepted', title: 'Order accepted'),
+        (key: 'preparing', title: 'Being prepared'),
         (key: 'ready', title: 'Ready'),
         (key: 'out_for_delivery', title: 'On the way'),
         (key: 'completed', title: 'Delivered'),
@@ -395,185 +462,52 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
   Widget _buildStepperNode({
     required bool isCompleted,
     required bool isCurrent,
-    required bool isUpcomingNext,
+    required bool isDeliveryStep,
   }) {
     if (isCompleted) {
       return Container(
-        width: 28,
-        height: 28,
-        decoration: const BoxDecoration(
-          color: primaryRed,
+        width: 24,
+        height: 24,
+        decoration: BoxDecoration(
           shape: BoxShape.circle,
+          border: Border.all(color: ChoorlukColors.success, width: 1.5),
+          color: ChoorlukColors.lightSurfaceContainerLowest,
         ),
-        child: const Icon(Icons.check, color: Colors.white, size: 15),
+        child: const Icon(
+          Icons.check,
+          color: ChoorlukColors.success,
+          size: 14,
+        ),
       );
     }
 
     if (isCurrent) {
       return Container(
-        width: 28,
-        height: 28,
-        decoration: BoxDecoration(
-          color: Colors.white,
+        width: 26,
+        height: 26,
+        decoration: const BoxDecoration(
+          color: ChoorlukColors.brandCrimson,
           shape: BoxShape.circle,
-          border: Border.all(color: primaryRed, width: 2.5),
         ),
-        child: Center(
-          child: Container(
-            width: 10,
-            height: 10,
-            decoration: const BoxDecoration(
-              color: primaryRed,
-              shape: BoxShape.circle,
-            ),
-          ),
-        ),
-      );
-    }
-
-    if (isUpcomingNext) {
-      return Container(
-        width: 28,
-        height: 28,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          shape: BoxShape.circle,
-          border: Border.all(color: nextStepBorder, width: 2),
-        ),
-        child: Center(
-          child: Container(
-            width: 10,
-            height: 10,
-            decoration: const BoxDecoration(
-              color: inactiveTrack,
-              shape: BoxShape.circle,
-            ),
-          ),
+        child: Icon(
+          isDeliveryStep ? Icons.local_shipping_outlined : Icons.schedule,
+          color: ChoorlukColors.lightSurfaceContainerLowest,
+          size: 13,
         ),
       );
     }
 
     return Container(
-      width: 28,
-      height: 28,
+      width: 24,
+      height: 24,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: ChoorlukColors.lightSurfaceContainerLowest,
         shape: BoxShape.circle,
-        border: Border.all(color: inactiveTrack, width: 2),
-      ),
-    );
-  }
-
-  Future<void> _openReviewDialog() async {
-    int overallRating = 5;
-    int foodRating = 5;
-    final commentController = TextEditingController();
-
-    final submitted = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Rate your order'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Overall experience'),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: List.generate(5, (i) {
-                      final star = i + 1;
-                      return IconButton(
-                        icon: Icon(
-                          star <= overallRating ? Icons.star : Icons.star_border,
-                          color: Colors.amber,
-                        ),
-                        onPressed: () =>
-                            setDialogState(() => overallRating = star),
-                      );
-                    }),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const Text('Food quality'),
-                Row(
-                  children: List.generate(5, (i) {
-                    final star = i + 1;
-                    return IconButton(
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                        minWidth: 34,
-                        minHeight: 34,
-                      ),
-                      icon: Icon(
-                        star <= foodRating ? Icons.star : Icons.star_border,
-                        color: Colors.amber,
-                        size: 24,
-                      ),
-                      onPressed: () => setDialogState(() => foodRating = star),
-                    );
-                  }),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: commentController,
-                  maxLines: 2,
-                  maxLength: 1000,
-                  decoration: const InputDecoration(
-                    hintText: 'Write a quick comment (optional)',
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: primaryRed),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Submit', style: TextStyle(color: Colors.white)),
-            ),
-          ],
+        border: Border.all(
+          color: ChoorlukColors.lightOutlineVariant,
+          width: 1.5,
         ),
       ),
-    );
-
-    if (submitted == true && mounted) {
-      try {
-        await OrderApiService.submitOrderReview(
-          code: _activeOrderId,
-          trackingToken: _activeTrackingToken,
-          rating: overallRating,
-          foodRating: foodRating,
-          comment: commentController.text,
-        );
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Thanks for your review!')),
-        );
-        _fetchStatus();
-      } catch (e) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: primaryRed,
-            content: Text(e.toString().replaceFirst('Exception: ', '')),
-          ),
-        );
-      }
-    }
-    commentController.dispose();
-  }
-
-  String _formatPrice(int price) {
-    return price.toString().replaceAllMapped(
-      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-          (Match m) => '${m[1]},',
     );
   }
 
@@ -583,18 +517,14 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
       children: [
         Text(
           label,
-          style: TextStyle(
-            fontSize: 13.5,
-            fontWeight: FontWeight.w500,
-            color: Colors.grey.shade600,
+          style: ChoorlukTypography.bodyMd(
+            color: ChoorlukColors.lightOnSurfaceVariant,
           ),
         ),
         Text(
           value,
-          style: const TextStyle(
-            fontSize: 13.5,
-            fontWeight: FontWeight.w700,
-            color: darkCharcoal,
+          style: ChoorlukTypography.monoMd(
+            color: ChoorlukColors.brandEspresso,
           ),
         ),
       ],
@@ -605,10 +535,9 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
   Widget build(BuildContext context) {
     final status = _tracking?.status ?? 'placed';
     final statusLabel = _tracking?.statusLabel ?? 'Sent to restaurant';
+    final isCompletedOrder = status == 'completed' || _reviewSubmitted;
     final isTerminated = status == 'cancelled' || status == 'rejected';
     final activeStep = _currentStepIndex(status);
-    final currency =
-    (_tracking?.currency.isNotEmpty ?? false) ? _tracking!.currency : 'PKR';
     final total = _tracking?.total ?? widget.totalAmount;
     final subtotal = _tracking?.subtotal ?? 0;
     final deliveryFee = _tracking?.deliveryFee ?? 0;
@@ -617,532 +546,1042 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
         : 0;
     final hasRiderCoords =
         _tracking?.riderLat != null && _tracking?.riderLng != null;
+    final restaurantTitle = _tracking?.restaurantName ?? 'Hilton Restaurant';
+    final modeUpper = _isDelivery ? 'DELIVERY' : 'PICKUP';
+
+    if (isCompletedOrder) {
+      return CompletedOrderReviewsScreen(
+        restaurantName: restaurantTitle,
+        averageRating: 4.1,
+        totalReviews: 17,
+        starCounts: const {
+          5: 10,
+          4: 2,
+          3: 2,
+          2: 2,
+          1: 1,
+        },
+        reviews: const [
+          RestaurantReviewEntry(
+            reviewerName: 'Sana I.',
+            rating: 5,
+            comment: 'Hot and on time.',
+            badgeLabel: 'App order',
+          ),
+          RestaurantReviewEntry(
+            reviewerName: 'Dine-in guest',
+            rating: 5,
+            comment: 'Great service and fresh food.',
+            badgeLabel: 'Dine-in review',
+          ),
+        ],
+        onBack: () {
+          if (Navigator.canPop(context)) {
+            Navigator.pop(context);
+          } else {
+            _backToMenu();
+          }
+        },
+        onBackToMenu: _backToMenu,
+      );
+    }
 
     return Scaffold(
-      backgroundColor: bgCream,
+      backgroundColor: ChoorlukColors.brandAlabaster,
       body: SafeArea(
-        child: RefreshIndicator(
-          color: primaryRed,
-          onRefresh: _fetchStatus,
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Row(
-                children: [
-                  GestureDetector(
-                    onTap: () {
-                      if (Navigator.canPop(context)) {
-                        Navigator.pop(context);
-                      } else {
-                        Navigator.pushReplacement(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const MainNavigationScreen(),
-                          ),
-                        );
-                      }
-                    },
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: const BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.arrow_back_ios_new,
-                        size: 16,
-                        color: darkCharcoal,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _activeOrderId.isNotEmpty
-                              ? 'Order $_activeOrderId'
-                              : 'Order Tracking',
-                          style: const TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w900,
-                            color: darkCharcoal,
-                          ),
-                        ),
-                        Text(
-                          _effectiveOrderType,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.grey.shade600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.grey.shade200),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+        child: Column(
+          children: [
+            Expanded(
+              child: RefreshIndicator(
+                color: ChoorlukColors.brandCrimson,
+                onRefresh: _fetchStatus,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
                   children: [
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
-                          'Track an order by ID',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                            color: darkCharcoal,
+                        Material(
+                          color: ChoorlukColors.lightSurfaceContainerLowest,
+                          shape: const CircleBorder(
+                            side: BorderSide(
+                              color: ChoorlukColors.lightOutlineVariant,
+                            ),
                           ),
-                        ),
-                        GestureDetector(
-                          onTap: () =>
-                              setState(() => _showTokenField = !_showTokenField),
-                          child: Text(
-                            _showTokenField ? 'Hide token' : 'Add token',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: primaryRed,
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: () {
+                              if (Navigator.canPop(context)) {
+                                Navigator.pop(context);
+                              } else {
+                                Navigator.pushReplacement(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                    const MainNavigationScreen(),
+                                  ),
+                                );
+                              }
+                            },
+                            child: const SizedBox(
+                              width: 40,
+                              height: 40,
+                              child: Icon(
+                                Icons.arrow_back,
+                                size: 18,
+                                color: ChoorlukColors.brandEspresso,
+                              ),
                             ),
                           ),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
+                        const SizedBox(width: 12),
                         Expanded(
-                          child: TextField(
-                            controller: _trackIdController,
-                            onSubmitted: (_) => _trackByManualId(),
-                            decoration: InputDecoration(
-                              isDense: true,
-                              hintText: 'Paste tracking ID (e.g. CH-ZRS3WU)',
-                              filled: true,
-                              fillColor: bgCream,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 11,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Track order',
+                                style: ChoorlukTypography.headlineSm(
+                                  color: ChoorlukColors.brandEspresso,
+                                ),
                               ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide:
-                                BorderSide(color: Colors.grey.shade300),
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide:
-                                BorderSide(color: Colors.grey.shade300),
+                              if (_activeOrderId.isNotEmpty)
+                                Text(
+                                  _activeOrderId,
+                                  style: ChoorlukTypography.monoMd(
+                                    color:
+                                    ChoorlukColors.lightOnSurfaceVariant,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        if (_activeOrderId.isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: softGreenBg,
+                              borderRadius: ChoorlukRadius.pillBorderRadius,
+                            ),
+                            child: Text(
+                              'Live',
+                              style: ChoorlukTypography.labelMd(
+                                color: greenText,
                               ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        SizedBox(
-                          height: 40,
-                          child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: primaryRed,
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            onPressed: _trackByManualId,
-                            child: const Text(
-                              'Track',
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                        ),
                       ],
                     ),
-                    if (_showTokenField) ...[
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: _trackTokenController,
-                        onSubmitted: (_) => _trackByManualId(),
-                        decoration: InputDecoration(
-                          isDense: true,
-                          hintText: 'Tracking token (optional if saved locally)',
-                          filled: true,
-                          fillColor: bgCream,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 11,
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide(color: Colors.grey.shade300),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide(color: Colors.grey.shade300),
-                          ),
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        gradient: isTerminated
+                            ? null
+                            : const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            ChoorlukColors.brandBurgundy,
+                            ChoorlukColors.brandEspresso,
+                          ],
                         ),
+                        color: isTerminated
+                            ? ChoorlukColors.brandCrimson
+                            : ChoorlukColors.brandEspresso,
+                        borderRadius: BorderRadius.circular(20),
                       ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: isTerminated ? primaryRed : darkCharcoal,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _activeOrderId.isEmpty
-                          ? 'No active order yet'
-                          : statusLabel,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w900,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '$modeUpper · ${restaurantTitle.toUpperCase()}',
+                            style: ChoorlukTypography.labelMd(
+                              color: isTerminated
+                                  ? Colors.white70
+                                  : ChoorlukColors.accentGold,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            _activeOrderId.isEmpty
+                                ? 'No active order yet'
+                                : statusLabel,
+                            style: ChoorlukTypography.headlineMd(
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _bannerSubtitleForStatus(status),
+                            style: ChoorlukTypography.bodyMd(
+                              color: Colors.white70,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    if (_tracking?.cancelReason != null &&
-                        _tracking!.cancelReason!.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        _tracking!.cancelReason!,
-                        style: const TextStyle(
-                          color: Colors.white70,
-                          fontSize: 13,
+                    if (_isLoading)
+                      const Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Center(
+                          child: CircularProgressIndicator(
+                            color: ChoorlukColors.brandCrimson,
+                          ),
                         ),
                       ),
-                    ],
-                  ],
-                ),
-              ),
-              if (_isLoading)
-                const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(
-                    child: CircularProgressIndicator(color: primaryRed),
-                  ),
-                ),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(
-                    _error!,
-                    style: const TextStyle(color: primaryRed, fontSize: 13),
-                  ),
-                ),
-              if (!isTerminated && _activeOrderId.isNotEmpty) ...[
-                const SizedBox(height: 18),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Column(
-                    children: List.generate(_steps.length, (i) {
-                      final isLast = i == _steps.length - 1;
-                      final isOrderFinished = status == 'completed';
-                      final isCompleted =
-                          i < activeStep || (isOrderFinished && i == activeStep);
-                      final isCurrent = !isCompleted && i == activeStep;
-                      final isUpcomingNext =
-                          !isCompleted && !isCurrent && i == activeStep + 1;
-                      return IntrinsicHeight(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            SizedBox(
-                              width: 28,
-                              child: Column(
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Text(
+                          _error!,
+                          style: ChoorlukTypography.bodyMd(
+                            color: ChoorlukColors.brandCrimson,
+                          ),
+                        ),
+                      ),
+                    if (!isTerminated && _activeOrderId.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: ChoorlukColors.lightSurfaceContainerLowest,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: ChoorlukColors.lightOutlineVariant,
+                          ),
+                        ),
+                        child: Column(
+                          children: List.generate(_steps.length, (i) {
+                            final isOrderFinished = status == 'completed';
+                            final isCompleted = i < activeStep ||
+                                (isOrderFinished && i == activeStep);
+                            final isCurrent = !isCompleted && i == activeStep;
+                            final isDeliveryStep =
+                                _steps[i].key == 'out_for_delivery';
+
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 7),
+                              child: Row(
                                 children: [
                                   _buildStepperNode(
                                     isCompleted: isCompleted,
                                     isCurrent: isCurrent,
-                                    isUpcomingNext: isUpcomingNext,
+                                    isDeliveryStep: isDeliveryStep,
                                   ),
-                                  if (!isLast)
-                                    Expanded(
-                                      child: Container(
-                                        width: 2,
-                                        color: isCompleted
-                                            ? primaryRed
-                                            : inactiveTrack,
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      _steps[i].title,
+                                      style: ChoorlukTypography.bodyMd(
+                                        color: isCurrent
+                                            ? ChoorlukColors.brandCrimson
+                                            : ChoorlukColors.brandEspresso,
+                                      ).copyWith(
+                                        fontWeight: isCurrent
+                                            ? FontWeight.w800
+                                            : FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  if (isCurrent)
+                                    Text(
+                                      'Current step',
+                                      style: ChoorlukTypography.labelMd(
+                                        color: ChoorlukColors.brandCrimson,
                                       ),
                                     ),
                                 ],
                               ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Padding(
-                                padding: EdgeInsets.only(
-                                  top: 3,
-                                  bottom: isLast ? 0 : 18,
-                                ),
-                                child: Text(
-                                  _steps[i].title,
-                                  style: TextStyle(
-                                    fontWeight: (isCompleted || isCurrent)
-                                        ? FontWeight.bold
-                                        : FontWeight.w500,
-                                    color: (isCompleted || isCurrent)
-                                        ? darkCharcoal
-                                        : Colors.grey.shade600,
+                            );
+                          }),
+                        ),
+                      ),
+                    ],
+                    if (_tracking?.riderName != null) ...[
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: ChoorlukColors.lightSurfaceContainerLowest,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: ChoorlukColors.lightOutlineVariant,
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  width: 38,
+                                  height: 38,
+                                  decoration: const BoxDecoration(
+                                    color: softRoseBg,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.local_shipping_outlined,
+                                    size: 18,
+                                    color: ChoorlukColors.brandCrimson,
                                   ),
                                 ),
-                              ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                    CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        _tracking!.riderName!,
+                                        style: ChoorlukTypography.titleMd(
+                                          color: ChoorlukColors.brandEspresso,
+                                        ),
+                                      ),
+                                      Text(
+                                        'Delivery rider',
+                                        style: ChoorlukTypography.bodySm(
+                                          color: ChoorlukColors
+                                              .lightOnSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (_tracking!.riderPhone != null)
+                                  OutlinedButton.icon(
+                                    onPressed: () =>
+                                        _callPhone(_tracking!.riderPhone!),
+                                    icon: const Icon(
+                                      Icons.phone_outlined,
+                                      size: 15,
+                                    ),
+                                    label: const Text('Call'),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor:
+                                      ChoorlukColors.brandEspresso,
+                                      side: const BorderSide(
+                                        color:
+                                        ChoorlukColors.lightOutlineVariant,
+                                      ),
+                                      shape: const StadiumBorder(),
+                                    ),
+                                  ),
+                                const SizedBox(width: 6),
+                                TextButton.icon(
+                                  onPressed: _openRiderLocationSheet,
+                                  icon: const Icon(
+                                    Icons.location_on_outlined,
+                                    size: 15,
+                                  ),
+                                  label: const Text('Live map'),
+                                  style: TextButton.styleFrom(
+                                    backgroundColor: softRoseBg,
+                                    foregroundColor: ChoorlukColors.brandCrimson,
+                                    shape: const StadiumBorder(),
+                                  ),
+                                ),
+                              ],
                             ),
+                            if (_isDelivery &&
+                                status == 'out_for_delivery' &&
+                                hasRiderCoords) ...[
+                              const SizedBox(height: 12),
+                              RiderLiveMapCard(
+                                riderLat: _tracking!.riderLat!,
+                                riderLng: _tracking!.riderLng!,
+                                riderName: _tracking!.riderName ?? 'Rider',
+                              ),
+                            ],
                           ],
                         ),
-                      );
-                    }),
-                  ),
-                ),
-              ],
-              if (_tracking?.riderName != null) ...[
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Row(
-                    children: [
-                      const CircleAvatar(
-                        backgroundColor: bgCream,
-                        child: Icon(Icons.delivery_dining, color: primaryRed),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _tracking!.riderName!,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 15,
-                              ),
-                            ),
-                            if (_tracking!.riderPhone != null)
-                              Text(
-                                _tracking!.riderPhone!,
-                                style: TextStyle(color: Colors.grey.shade600),
-                              ),
-                          ],
+                    ],
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: ChoorlukColors.lightSurfaceContainerLowest,
+                        borderRadius: ChoorlukRadius.cardBorderRadius,
+                        border: Border.all(
+                          color: ChoorlukColors.lightOutlineVariant,
                         ),
                       ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Container(
-                            decoration: BoxDecoration(
-                              color: hasRiderCoords
-                                  ? primaryRed.withValues(alpha: 0.1)
-                                  : Colors.grey.shade100,
-                              shape: BoxShape.circle,
+                          InkWell(
+                            onTap: () => setState(
+                                  () => _showManualTracker = !_showManualTracker,
                             ),
-                            child: IconButton(
-                              tooltip: 'View rider map',
-                              icon: Icon(
-                                Icons.location_on,
-                                color: hasRiderCoords
-                                    ? primaryRed
-                                    : Colors.grey.shade400,
-                              ),
-                              onPressed: _openRiderLocationSheet,
-                            ),
-                          ),
-                          if (_tracking!.riderPhone != null) ...[
-                            const SizedBox(width: 8),
-                            Container(
-                              decoration: BoxDecoration(
-                                color: primaryRed.withValues(alpha: 0.1),
-                                shape: BoxShape.circle,
-                              ),
-                              child: IconButton(
-                                tooltip: 'Call rider',
-                                icon: const Icon(Icons.call, color: primaryRed),
-                                onPressed: () =>
-                                    _callPhone(_tracking!.riderPhone!),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-              if (_isDelivery &&
-                  status == 'out_for_delivery' &&
-                  hasRiderCoords) ...[
-                const SizedBox(height: 14),
-                RiderLiveMapCard(
-                  riderLat: _tracking!.riderLat!,
-                  riderLng: _tracking!.riderLng!,
-                  riderName: _tracking!.riderName ?? 'Rider',
-                ),
-              ],
-              if (_tracking?.restaurantName != null) ...[
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _tracking!.restaurantName!,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 15,
-                              ),
-                            ),
-                            if (_tracking!.restaurantPhone != null)
-                              Text(
-                                _tracking!.restaurantPhone!,
-                                style: TextStyle(color: Colors.grey.shade600),
-                              ),
-                          ],
-                        ),
-                      ),
-                      if (_tracking!.restaurantPhone != null)
-                        IconButton(
-                          icon: const Icon(Icons.call, color: darkCharcoal),
-                          onPressed: () =>
-                              _callPhone(_tracking!.restaurantPhone!),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-              if (_tracking?.canReview == true) ...[
-                const SizedBox(height: 16),
-                SizedBox(
-                  height: 48,
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: primaryRed,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    onPressed: _openReviewDialog,
-                    icon: const Icon(Icons.star_outline),
-                    label: const Text(
-                      'Rate your order',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ),
-              ],
-              if (_activeOrderId.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Order summary',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      if (_tracking != null && _tracking!.items.isNotEmpty)
-                        ..._tracking!.items.map(
-                              (item) => Padding(
-                            padding: const EdgeInsets.only(bottom: 6),
                             child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Expanded(
-                                  child: Text('${item.qty}x ${item.name}'),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                    CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Track another order',
+                                        style: ChoorlukTypography.titleMd(
+                                          color: ChoorlukColors.brandEspresso,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        'Use a saved order or open its private tracking link.',
+                                        style: ChoorlukTypography.bodySm(
+                                          color: ChoorlukColors
+                                              .lightOnSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                                Text(
-                                  '$currency ${_formatPrice(item.lineTotal)}',
+                                Icon(
+                                  _showManualTracker
+                                      ? Icons.keyboard_arrow_up
+                                      : Icons.keyboard_arrow_down,
+                                  color: ChoorlukColors.lightOnSurfaceVariant,
                                 ),
                               ],
                             ),
                           ),
-                        ),
-                      if (_tracking != null) ...[
-                        const Divider(height: 20),
-                        _buildBillRow(
-                          label: 'Subtotal',
-                          value: '$currency ${_formatPrice(subtotal)}',
-                        ),
-                        if (deliveryFee > 0) ...[
-                          const SizedBox(height: 6),
-                          _buildBillRow(
-                            label: 'Delivery fee',
-                            value: '$currency ${_formatPrice(deliveryFee)}',
-                          ),
-                        ],
-                        if (extraCharges > 0) ...[
-                          const SizedBox(height: 6),
-                          _buildBillRow(
-                            label: 'Tax & charges',
-                            value: '$currency ${_formatPrice(extraCharges)}',
-                          ),
-                        ],
-                      ],
-                      const Divider(height: 20),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'Total (Cash)',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w900,
-                              fontSize: 16,
+                          if (_showManualTracker) ...[
+                            const SizedBox(height: 10),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: _trackIdController,
+                                    onSubmitted: (_) => _trackByManualId(),
+                                    style: ChoorlukTypography.bodyMd(
+                                      color: ChoorlukColors.brandEspresso,
+                                    ),
+                                    decoration: InputDecoration(
+                                      isDense: true,
+                                      hintText:
+                                      'Paste tracking ID (e.g. CH-ZRS3WU)',
+                                      hintStyle: ChoorlukTypography.bodySm(
+                                        color: ChoorlukColors
+                                            .lightOnSurfaceVariant,
+                                      ),
+                                      filled: true,
+                                      fillColor: ChoorlukColors.brandAlabaster,
+                                      contentPadding:
+                                      const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 11,
+                                      ),
+                                      border: OutlineInputBorder(
+                                        borderRadius:
+                                        ChoorlukRadius.inputBorderRadius,
+                                        borderSide: const BorderSide(
+                                          color: ChoorlukColors
+                                              .lightOutlineVariant,
+                                        ),
+                                      ),
+                                      enabledBorder: OutlineInputBorder(
+                                        borderRadius:
+                                        ChoorlukRadius.inputBorderRadius,
+                                        borderSide: const BorderSide(
+                                          color: ChoorlukColors
+                                              .lightOutlineVariant,
+                                        ),
+                                      ),
+                                      focusedBorder: OutlineInputBorder(
+                                        borderRadius:
+                                        ChoorlukRadius.inputBorderRadius,
+                                        borderSide: const BorderSide(
+                                          color: ChoorlukColors.brandCrimson,
+                                          width: 1.5,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: ChoorlukSpacing.gutterSm),
+                                ElevatedButton(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: ChoorlukColors.brandCrimson,
+                                    foregroundColor:
+                                    ChoorlukColors.lightOnPrimary,
+                                    minimumSize: const Size(0, 42),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 10,
+                                    ),
+                                    tapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius:
+                                      ChoorlukRadius.inputBorderRadius,
+                                    ),
+                                  ),
+                                  onPressed: _trackByManualId,
+                                  child: Text(
+                                    'Track',
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    overflow: TextOverflow.fade,
+                                    style: ChoorlukTypography.labelLg(
+                                      color: ChoorlukColors.lightOnPrimary,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                          Text(
-                            '$currency ${_formatPrice(total)}',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w900,
-                              fontSize: 16,
-                            ),
-                          ),
+                            if (_showTokenField) ...[
+                              const SizedBox(height: 8),
+                              TextField(
+                                controller: _trackTokenController,
+                                onSubmitted: (_) => _trackByManualId(),
+                                style: ChoorlukTypography.bodyMd(
+                                  color: ChoorlukColors.brandEspresso,
+                                ),
+                                decoration: InputDecoration(
+                                  isDense: true,
+                                  hintText:
+                                  'Tracking token (optional if saved locally)',
+                                  hintStyle: ChoorlukTypography.bodySm(
+                                    color:
+                                    ChoorlukColors.lightOnSurfaceVariant,
+                                  ),
+                                  filled: true,
+                                  fillColor: ChoorlukColors.brandAlabaster,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 11,
+                                  ),
+                                  border: OutlineInputBorder(
+                                    borderRadius:
+                                    ChoorlukRadius.inputBorderRadius,
+                                    borderSide: const BorderSide(
+                                      color:
+                                      ChoorlukColors.lightOutlineVariant,
+                                    ),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius:
+                                    ChoorlukRadius.inputBorderRadius,
+                                    borderSide: const BorderSide(
+                                      color:
+                                      ChoorlukColors.lightOutlineVariant,
+                                    ),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius:
+                                    ChoorlukRadius.inputBorderRadius,
+                                    borderSide: const BorderSide(
+                                      color: ChoorlukColors.brandCrimson,
+                                      width: 1.5,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
                         ],
+                      ),
+                    ),
+                    if (_tracking?.restaurantName != null) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 14,
+                        ),
+                        decoration: BoxDecoration(
+                          color: ChoorlukColors.lightSurfaceContainerLowest,
+                          borderRadius: ChoorlukRadius.cardBorderRadius,
+                          border: Border.all(
+                            color: ChoorlukColors.lightOutlineVariant,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.phone_outlined,
+                              size: 17,
+                              color: ChoorlukColors.brandCrimson,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                _tracking!.restaurantName!,
+                                style: ChoorlukTypography.titleMd(
+                                  color: ChoorlukColors.brandEspresso,
+                                ),
+                              ),
+                            ),
+                            if (_tracking!.restaurantPhone != null)
+                              GestureDetector(
+                                onTap: () =>
+                                    _callPhone(_tracking!.restaurantPhone!),
+                                child: Text(
+                                  _tracking!.restaurantPhone!,
+                                  style: ChoorlukTypography.bodySm(
+                                    color:
+                                    ChoorlukColors.lightOnSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    if (_activeOrderId.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: ChoorlukColors.lightSurfaceContainerLowest,
+                          borderRadius: ChoorlukRadius.cardBorderRadius,
+                          border: Border.all(
+                            color: ChoorlukColors.lightOutlineVariant,
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Receipt',
+                              style: ChoorlukTypography.titleMd(
+                                color: ChoorlukColors.brandEspresso,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    (_tracking != null &&
+                                        _tracking!.items.isNotEmpty)
+                                        ? '${_tracking!.items.first.qty} × ${_tracking!.items.first.name}'
+                                        : '${widget.itemCount} ${widget.itemCount == 1 ? 'item' : 'items'}',
+                                    style: ChoorlukTypography.bodyMd(
+                                      color: ChoorlukColors
+                                          .lightOnSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  ChoorlukTheme.formatPrice(total),
+                                  style: ChoorlukTypography.monoMd(
+                                    color: ChoorlukColors.brandEspresso,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (_showReceiptExpanded) ...[
+                              const Divider(
+                                height: 18,
+                                color: ChoorlukColors.lightOutlineVariant,
+                              ),
+                              if (_tracking != null &&
+                                  _tracking!.items.isNotEmpty)
+                                ..._tracking!.items.map(
+                                      (item) => Padding(
+                                    padding: const EdgeInsets.only(bottom: 6),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            '${item.qty} × ${item.name}',
+                                            style: ChoorlukTypography.bodyMd(
+                                              color:
+                                              ChoorlukColors.brandEspresso,
+                                            ),
+                                          ),
+                                        ),
+                                        Text(
+                                          ChoorlukTheme.formatPrice(
+                                            item.lineTotal,
+                                          ),
+                                          style: ChoorlukTypography.monoMd(
+                                            color:
+                                            ChoorlukColors.brandEspresso,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              if (_tracking != null) ...[
+                                const SizedBox(height: 4),
+                                _buildBillRow(
+                                  label: 'Subtotal',
+                                  value: ChoorlukTheme.formatPrice(subtotal),
+                                ),
+                                if (deliveryFee > 0) ...[
+                                  const SizedBox(height: 6),
+                                  _buildBillRow(
+                                    label: 'Delivery fee',
+                                    value:
+                                    ChoorlukTheme.formatPrice(deliveryFee),
+                                  ),
+                                ],
+                                if (extraCharges > 0) ...[
+                                  const SizedBox(height: 6),
+                                  _buildBillRow(
+                                    label: 'Tax & charges',
+                                    value: ChoorlukTheme.formatPrice(
+                                      extraCharges,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            if (_activeOrderId.isNotEmpty)
+              Container(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+                color: ChoorlukColors.brandAlabaster,
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: ChoorlukColors.brandCrimson,
+                      foregroundColor: ChoorlukColors.lightOnPrimary,
+                      elevation: 0,
+                      shape: const StadiumBorder(),
+                    ),
+                    onPressed: () => setState(
+                          () => _showReceiptExpanded = !_showReceiptExpanded,
+                    ),
+                    icon: const Icon(Icons.receipt_long_outlined, size: 18),
+                    label: Text(
+                      _showReceiptExpanded ? 'Hide receipt' : 'View receipt',
+                      style: ChoorlukTypography.labelLg(
+                        color: ChoorlukColors.lightOnPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class CompletedOrderReviewsScreen extends StatelessWidget {
+  final String restaurantName;
+  final double averageRating;
+  final int totalReviews;
+  final Map<int, int> starCounts;
+  final List<RestaurantReviewEntry> reviews;
+  final VoidCallback? onBack;
+  final VoidCallback? onBackToMenu;
+
+  const CompletedOrderReviewsScreen({
+    super.key,
+    required this.restaurantName,
+    required this.averageRating,
+    required this.totalReviews,
+    required this.starCounts,
+    required this.reviews,
+    this.onBack,
+    this.onBackToMenu,
+  });
+
+  static const Color softRoseBg = Color(0xFFFDF1F2);
+  static const Color barTrackBg = Color(0xFFF0ECE6);
+
+  @override
+  Widget build(BuildContext context) {
+    final maxCount = starCounts.values.isEmpty
+        ? 1
+        : starCounts.values.reduce((a, b) => a > b ? a : b).clamp(1, 1 << 30);
+
+    return Scaffold(
+      backgroundColor: ChoorlukColors.brandAlabaster,
+      body: SafeArea(
+        child: Column(
+          children: [
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              color: ChoorlukColors.brandAlabaster,
+              child: Row(
+                children: [
+                  Material(
+                    color: ChoorlukColors.lightSurfaceContainerLowest,
+                    shape: const CircleBorder(
+                      side: BorderSide(
+                        color: ChoorlukColors.lightOutlineVariant,
+                      ),
+                    ),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: onBack ?? () => Navigator.pop(context),
+                      child: const SizedBox(
+                        width: 40,
+                        height: 40,
+                        child: Icon(
+                          Icons.arrow_back,
+                          size: 18,
+                          color: ChoorlukColors.brandEspresso,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Reviews',
+                        style: ChoorlukTypography.headlineSm(
+                          color: ChoorlukColors.brandEspresso,
+                        ),
+                      ),
+                      Text(
+                        restaurantName,
+                        style: ChoorlukTypography.bodySm(
+                          color: ChoorlukColors.lightOnSurfaceVariant,
+                        ),
                       ),
                     ],
                   ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: ChoorlukColors.lightSurfaceContainerLowest,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: ChoorlukColors.lightOutlineVariant,
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Text(
+                              averageRating.toStringAsFixed(1),
+                              style: ChoorlukTypography.headlineLg(
+                                color: ChoorlukColors.brandEspresso,
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: softRoseBg,
+                                borderRadius: ChoorlukRadius.pillBorderRadius,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.star_rounded,
+                                    size: 14,
+                                    color: ChoorlukColors.brandCrimson,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '$totalReviews reviews',
+                                    style: ChoorlukTypography.labelMd(
+                                      color: ChoorlukColors.brandCrimson,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        ...List.generate(5, (idx) {
+                          final star = 5 - idx;
+                          final count = starCounts[star] ?? 0;
+                          final ratio = count / maxCount;
+                          return Padding(
+                            padding: EdgeInsets.only(bottom: idx < 4 ? 10 : 0),
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: 16,
+                                  child: Text(
+                                    '$star',
+                                    style: ChoorlukTypography.monoMd(
+                                      color: ChoorlukColors
+                                          .lightOnSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: ClipRRect(
+                                    borderRadius:
+                                    ChoorlukRadius.pillBorderRadius,
+                                    child: Container(
+                                      height: 7,
+                                      color: barTrackBg,
+                                      alignment: Alignment.centerLeft,
+                                      child: FractionallySizedBox(
+                                        widthFactor: ratio.clamp(0.0, 1.0),
+                                        child: Container(
+                                          height: 7,
+                                          decoration: BoxDecoration(
+                                            color: ChoorlukColors.brandCrimson,
+                                            borderRadius:
+                                            ChoorlukRadius.pillBorderRadius,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                SizedBox(
+                                  width: 24,
+                                  child: Text(
+                                    '$count',
+                                    textAlign: TextAlign.right,
+                                    style: ChoorlukTypography.monoMd(
+                                      color: ChoorlukColors
+                                          .lightOnSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                      ],
+                    ),
+                  ),
+                  ...reviews.map(
+                        (review) => Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: ChoorlukColors.lightSurfaceContainerLowest,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: ChoorlukColors.lightOutlineVariant,
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  review.reviewerName,
+                                  style: ChoorlukTypography.titleMd(
+                                    color: ChoorlukColors.brandEspresso,
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: ChoorlukColors
+                                        .lightSurfaceContainerLow,
+                                    borderRadius:
+                                    ChoorlukRadius.pillBorderRadius,
+                                  ),
+                                  child: Text(
+                                    review.badgeLabel,
+                                    style: ChoorlukTypography.labelSm(
+                                      color: ChoorlukColors
+                                          .lightOnSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Row(
+                              children: List.generate(5, (i) {
+                                final filled = i < review.rating;
+                                return Icon(
+                                  filled
+                                      ? Icons.star_rounded
+                                      : Icons.star_border_rounded,
+                                  size: 15,
+                                  color: filled
+                                      ? ChoorlukColors.brandCrimson
+                                      : ChoorlukColors.lightOnSurfaceVariant,
+                                );
+                              }),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              review.comment,
+                              style: ChoorlukTypography.bodyMd(
+                                color: ChoorlukColors.lightOnSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+              color: ChoorlukColors.brandAlabaster,
+              child: SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: ChoorlukColors.brandCrimson,
+                    foregroundColor: ChoorlukColors.lightOnPrimary,
+                    elevation: 0,
+                    shape: const StadiumBorder(),
+                  ),
+                  onPressed: onBackToMenu,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        'Back to menu',
+                        style: ChoorlukTypography.labelLg(
+                          color: ChoorlukColors.lightOnPrimary,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      const Icon(Icons.chevron_right, size: 18),
+                    ],
+                  ),
                 ),
-              ],
-            ],
-          ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -1188,17 +1627,11 @@ class _RiderLiveMapCardState extends State<RiderLiveMapCard> {
     final riderPoint = LatLng(widget.riderLat, widget.riderLng);
 
     return Container(
-      height: 210,
+      height: 150,
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        color: ChoorlukColors.lightSurfaceContainerLowest,
+        borderRadius: ChoorlukRadius.cardBorderRadius,
+        border: Border.all(color: ChoorlukColors.lightOutlineVariant),
       ),
       clipBehavior: Clip.antiAlias,
       child: Stack(
@@ -1218,25 +1651,18 @@ class _RiderLiveMapCardState extends State<RiderLiveMapCard> {
                 markers: [
                   Marker(
                     point: riderPoint,
-                    width: 48,
-                    height: 48,
+                    width: 42,
+                    height: 42,
                     child: Container(
                       decoration: BoxDecoration(
-                        color: const Color(0xFFD81330),
+                        color: ChoorlukColors.brandCrimson,
                         shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 3),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Colors.black26,
-                            blurRadius: 8,
-                            offset: Offset(0, 3),
-                          ),
-                        ],
+                        border: Border.all(color: Colors.white, width: 2.5),
                       ),
                       child: const Icon(
-                        Icons.delivery_dining,
+                        Icons.location_on,
                         color: Colors.white,
-                        size: 24,
+                        size: 20,
                       ),
                     ),
                   ),
@@ -1245,32 +1671,20 @@ class _RiderLiveMapCardState extends State<RiderLiveMapCard> {
             ],
           ),
           Positioned(
-            top: 10,
             left: 10,
+            bottom: 10,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
-                color: const Color(0xFF1C1815).withValues(alpha: 0.88),
-                borderRadius: BorderRadius.circular(20),
+                color: ChoorlukColors.lightSurfaceContainerLowest,
+                borderRadius: ChoorlukRadius.badgeBorderRadius,
+                border: Border.all(color: ChoorlukColors.lightOutlineVariant),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.circle,
-                    size: 8,
-                    color: Color(0xFF4ADE80),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    '${widget.riderName} • Live',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
+              child: Text(
+                'Map preview',
+                style: ChoorlukTypography.labelSm(
+                  color: ChoorlukColors.brandEspresso,
+                ),
               ),
             ),
           ),

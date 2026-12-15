@@ -1,19 +1,20 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:uuid/uuid.dart';
 import 'package:delicious_stop/features/location_picker.dart';
 import 'package:delicious_stop/features/order_placed_screen.dart';
 import 'package:delicious_stop/services/order_api_service.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:uuid/uuid.dart';
 
 class ReviewAndPlaceOrder extends StatefulWidget {
   final int itemCount;
   final int subtotal;
   final int? total;
+  final int? deliveryFeeOverride;
+  final int restaurantCount;
   final VoidCallback? onOrderPlaced;
   final String specialInstructions;
-  // Formatted cart items from CartScreen: [{'item_id': 81, 'qty': 2, 'note': ''}]
   final List<OrderItemPayload> items;
 
   const ReviewAndPlaceOrder({
@@ -21,6 +22,8 @@ class ReviewAndPlaceOrder extends StatefulWidget {
     required this.itemCount,
     required this.subtotal,
     this.total,
+    this.deliveryFeeOverride,
+    this.restaurantCount = 1,
     this.specialInstructions = '',
     this.onOrderPlaced,
     this.items = const [],
@@ -37,7 +40,7 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
 
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
-  String _selectedOrderType = 'Pickup'; // 'Pickup', 'Delivery', or 'Dine-in'
+  String _selectedOrderType = 'Pickup';
   TimeOfDay? _dineInTime;
   bool _isPlacingOrder = false;
   String? _idempotencyKey;
@@ -47,6 +50,8 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _addressController = TextEditingController();
 
+  bool get _isMultiRestaurant => widget.restaurantCount > 1;
+
   String get _apiOrderType => switch (_selectedOrderType) {
     'Delivery' => 'delivery',
     'Dine-in' => 'dine_in',
@@ -54,13 +59,22 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
   };
 
   int get _deliveryFee {
+    if (_isMultiRestaurant) {
+      return widget.deliveryFeeOverride ?? 0;
+    }
     if (_liveCheckoutQuote != null) return _liveCheckoutQuote!.deliveryFee;
-    return _selectedOrderType == 'Delivery' ? 150 : 0;
+    return widget.deliveryFeeOverride ??
+        (_selectedOrderType == 'Delivery' ? 150 : 0);
   }
 
-  int get _subtotal => _liveCheckoutQuote?.subtotal ?? widget.subtotal;
+  int get _subtotal => _isMultiRestaurant
+      ? widget.subtotal
+      : (_liveCheckoutQuote?.subtotal ?? widget.subtotal);
 
   int get _total {
+    if (_isMultiRestaurant) {
+      return _subtotal + _deliveryFee;
+    }
     if (_liveCheckoutQuote != null && _liveCheckoutQuote!.total > 0) {
       return _liveCheckoutQuote!.total;
     }
@@ -86,6 +100,8 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
     if (oldWidget.itemCount != widget.itemCount ||
         oldWidget.subtotal != widget.subtotal ||
         oldWidget.total != widget.total ||
+        oldWidget.deliveryFeeOverride != widget.deliveryFeeOverride ||
+        oldWidget.restaurantCount != widget.restaurantCount ||
         oldWidget.specialInstructions != widget.specialInstructions) {
       _idempotencyKey = null;
       _refreshCheckoutQuote();
@@ -101,9 +117,7 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
       );
       if (!mounted) return;
       setState(() => _liveCheckoutQuote = quote);
-    } catch (_) {
-      // Fallback cleanly to local subtotal + delivery fee
-    }
+    } catch (_) {}
   }
 
   String? _validatePakistanPhone(String? value) {
@@ -221,6 +235,8 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
         note: combinedNote.isNotEmpty ? combinedNote : null,
         idempotencyKey: _idempotencyKey!,
         items: widget.items,
+        restaurantName:
+        _isMultiRestaurant ? '${widget.restaurantCount} restaurants' : null,
       );
 
       if (!mounted) return;
@@ -309,6 +325,8 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
     final formattedTotal = _formatPrice(_total);
     final itemLabel =
     widget.itemCount == 1 ? '1 item' : '${widget.itemCount} items';
+    final restaurantLabel =
+    _isMultiRestaurant ? ' · ${widget.restaurantCount} restaurants' : '';
     final dineInTimeLabel = _formattedDineInTime(context);
 
     return Scaffold(
@@ -364,7 +382,7 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '$itemLabel · $_selectedOrderType',
+                        '$itemLabel$restaurantLabel · $_selectedOrderType',
                         style: TextStyle(
                           fontSize: 13,
                           color: Colors.grey.shade700,
@@ -581,7 +599,9 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              'Delivery fee',
+                              _isMultiRestaurant
+                                  ? 'Delivery fees'
+                                  : 'Delivery fee',
                               style: TextStyle(
                                 fontSize: 14,
                                 color: Colors.grey.shade700,

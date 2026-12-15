@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:delicious_stop/features/menu_screen.dart';
 import 'package:delicious_stop/services/menu_api_services.dart';
+import 'package:delicious_stop/services/restaurant_api_service.dart';
 
 class HeroSlide {
   final String itemId;
@@ -77,8 +78,9 @@ class HeroBannerState extends State<HeroBanner> {
   }
 
   bool _isValidRemoteUrl(String? url) {
-    if (url == null) return false;
-    final trimmed = url.trim();
+    final resolved = resolveMediaUrl(url);
+    if (resolved == null) return false;
+    final trimmed = resolved.trim();
     if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
       return false;
     }
@@ -120,7 +122,7 @@ class HeroBannerState extends State<HeroBanner> {
 
           final int idx = liveSlides.length;
           final String desc = (item.description ?? '').trim();
-          final String? rawImg = item.image?.trim();
+          final String? resolvedImg = resolveMediaUrl(item.image);
           liveSlides.add(
             HeroSlide(
               itemId: '${item.id ?? 0}',
@@ -131,8 +133,8 @@ class HeroBannerState extends State<HeroBanner> {
                   : 'Freshly prepared, full of flavour.',
               price: item.price ?? 0,
               category: catName,
-              imagePath: _isValidRemoteUrl(rawImg)
-                  ? rawImg!
+              imagePath: _isValidRemoteUrl(resolvedImg)
+                  ? resolvedImg!
                   : fallbackAssets[idx % fallbackAssets.length],
             ),
           );
@@ -172,7 +174,7 @@ class HeroBannerState extends State<HeroBanner> {
   }
 
   Widget _buildSlideBackground(String imagePath) {
-    final trimmed = imagePath.trim();
+    final trimmed = (resolveMediaUrl(imagePath) ?? imagePath).trim();
     if (_isValidRemoteUrl(trimmed)) {
       return Image.network(
         trimmed,

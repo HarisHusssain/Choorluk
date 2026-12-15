@@ -257,17 +257,58 @@ class OrderTrackingResponse {
 }
 
 class OrderApiService {
+  static Map<String, List<OrderItemPayload>> groupItemsByRestaurant(
+      List<OrderItemPayload> items, {
+        String? fallbackSlug,
+      }) {
+    final defaultSlug = (fallbackSlug?.trim().isNotEmpty == true)
+        ? fallbackSlug!.trim()
+        : MenuApiService.activeRestaurantSlug.trim();
+
+    final Map<String, List<OrderItemPayload>> grouped = {};
+    for (final raw in items) {
+      final rawSlug = raw['restaurant_slug']?.toString().trim() ?? '';
+      final slug = rawSlug.isNotEmpty ? rawSlug : defaultSlug;
+
+      final sanitizedItem = <String, dynamic>{
+        'item_id': raw['item_id'],
+        'qty': raw['qty'],
+        if (raw['note'] != null && raw['note'].toString().trim().isNotEmpty)
+          'note': raw['note'].toString().trim(),
+      };
+
+      grouped.putIfAbsent(slug, () => []).add(sanitizedItem);
+    }
+    return grouped;
+  }
+
   static Future<CartQuoteResponse> quoteCart({
-    required String type, // 'delivery' or 'pickup'
+    required String type,
     required List<OrderItemPayload> items,
     String? restaurantSlug,
     String? locationId,
   }) async {
+    final grouped = groupItemsByRestaurant(items, fallbackSlug: restaurantSlug);
+    if (grouped.length > 1) {
+      return _quoteMultiRestaurant(
+        type: type,
+        grouped: grouped,
+        useCheckoutEndpoint: false,
+        locationId: locationId,
+      );
+    }
+
+    final singleSlug = grouped.keys.isNotEmpty
+        ? grouped.keys.first
+        : (restaurantSlug ?? MenuApiService.activeRestaurantSlug);
+    final sanitizedItems =
+    grouped.values.isNotEmpty ? grouped.values.first : items;
+
     final uri = Uri.parse('${ApiConfig.baseUrl}/cart/quote');
     final body = {
-      'restaurant': restaurantSlug ?? MenuApiService.activeRestaurantSlug,
+      'restaurant': singleSlug,
       'type': type.toLowerCase(),
-      'items': items,
+      'items': sanitizedItems,
     };
 
     final response = await http
@@ -306,11 +347,27 @@ class OrderApiService {
     String? restaurantSlug,
     String? locationId,
   }) async {
+    final grouped = groupItemsByRestaurant(items, fallbackSlug: restaurantSlug);
+    if (grouped.length > 1) {
+      return _quoteMultiRestaurant(
+        type: type,
+        grouped: grouped,
+        useCheckoutEndpoint: true,
+        locationId: locationId,
+      );
+    }
+
+    final singleSlug = grouped.keys.isNotEmpty
+        ? grouped.keys.first
+        : (restaurantSlug ?? MenuApiService.activeRestaurantSlug);
+    final sanitizedItems =
+    grouped.values.isNotEmpty ? grouped.values.first : items;
+
     final uri = Uri.parse('${ApiConfig.baseUrl}/checkouts/quote');
     final body = {
-      'restaurant': restaurantSlug ?? MenuApiService.activeRestaurantSlug,
+      'restaurant': singleSlug,
       'type': type.toLowerCase(),
-      'items': items,
+      'items': sanitizedItems,
     };
 
     final response = await http
@@ -327,8 +384,8 @@ class OrderApiService {
     if (response.statusCode == 404) {
       return quoteCart(
         type: type,
-        items: items,
-        restaurantSlug: restaurantSlug,
+        items: sanitizedItems,
+        restaurantSlug: singleSlug,
         locationId: locationId,
       );
     }
@@ -352,8 +409,61 @@ class OrderApiService {
     }
   }
 
+  static Future<CartQuoteResponse> _quoteMultiRestaurant({
+    required String type,
+    required Map<String, List<OrderItemPayload>> grouped,
+    required bool useCheckoutEndpoint,
+    String? locationId,
+  }) async {
+    final results = await Future.wait(
+      grouped.entries.map((entry) {
+        return useCheckoutEndpoint
+            ? quoteCheckout(
+          type: type,
+          items: entry.value,
+          restaurantSlug: entry.key,
+          locationId: locationId,
+        )
+            : quoteCart(
+          type: type,
+          items: entry.value,
+          restaurantSlug: entry.key,
+          locationId: locationId,
+        );
+      }),
+    );
+
+    bool allOk = true;
+    final List<String> allErrors = [];
+    final List<CartQuoteLine> allLines = [];
+    int totalSubtotal = 0;
+    int totalDeliveryFee = 0;
+    int grandTotal = 0;
+    String currency = 'PKR';
+
+    for (final res in results) {
+      if (!res.ok) allOk = false;
+      allErrors.addAll(res.errors);
+      allLines.addAll(res.lines);
+      totalSubtotal += res.subtotal;
+      totalDeliveryFee += res.deliveryFee;
+      grandTotal += res.total;
+      currency = res.currency;
+    }
+
+    return CartQuoteResponse(
+      ok: allOk,
+      errors: allErrors,
+      currency: currency,
+      lines: allLines,
+      subtotal: totalSubtotal,
+      deliveryFee: totalDeliveryFee,
+      total: grandTotal,
+    );
+  }
+
   static Future<PlaceOrderResponse> placeOrder({
-    required String orderType, // Must be 'delivery' or 'pickup'
+    required String orderType,
     required String uiOrderType,
     required String customerName,
     required String phone,
@@ -362,16 +472,38 @@ class OrderApiService {
     required String idempotencyKey,
     required List<OrderItemPayload> items,
     String? restaurantSlug,
+    String? restaurantName,
   }) async {
+    final grouped = groupItemsByRestaurant(items, fallbackSlug: restaurantSlug);
+
+    if (grouped.length > 1) {
+      return placeMultiRestaurantOrders(
+        orderType: orderType,
+        uiOrderType: uiOrderType,
+        customerName: customerName,
+        phone: phone,
+        address: address,
+        note: note,
+        baseIdempotencyKey: idempotencyKey,
+        groupedItems: grouped,
+      );
+    }
+
+    final singleSlug = grouped.keys.isNotEmpty
+        ? grouped.keys.first
+        : (restaurantSlug ?? MenuApiService.activeRestaurantSlug);
+    final sanitizedItems =
+    grouped.values.isNotEmpty ? grouped.values.first : items;
+
     final uri = Uri.parse('${ApiConfig.baseUrl}/orders');
 
     final Map<String, dynamic> body = {
-      'restaurant': restaurantSlug ?? MenuApiService.activeRestaurantSlug,
+      'restaurant': singleSlug,
       'type': orderType.toLowerCase(),
       'customer_name': customerName.trim(),
       'phone': phone.trim(),
       'idempotency_key': idempotencyKey,
-      'items': items,
+      'items': sanitizedItems,
     };
 
     if (address != null && address.trim().isNotEmpty) {
@@ -410,10 +542,17 @@ class OrderApiService {
     if (response.statusCode == 201 || response.statusCode == 200) {
       final orderResult = PlaceOrderResponse.fromJson(decoded);
 
+      final resolvedName = (restaurantName?.trim().isNotEmpty == true)
+          ? restaurantName!.trim()
+          : (singleSlug == MenuApiService.activeRestaurantSlug &&
+          MenuApiService.activeRestaurantName.trim().isNotEmpty
+          ? MenuApiService.activeRestaurantName.trim()
+          : singleSlug);
+
       final savedOrder = SavedOrder(
         code: orderResult.code,
         trackingToken: orderResult.trackingToken,
-        restaurantName: MenuApiService.activeRestaurantName,
+        restaurantName: resolvedName,
         placedAt: DateTime.now().toIso8601String(),
         total: orderResult.total,
         orderType: uiOrderType,
@@ -434,11 +573,55 @@ class OrderApiService {
     }
   }
 
+  static Future<PlaceOrderResponse> placeMultiRestaurantOrders({
+    required String orderType,
+    required String uiOrderType,
+    required String customerName,
+    required String phone,
+    String? address,
+    String? note,
+    required String baseIdempotencyKey,
+    required Map<String, List<OrderItemPayload>> groupedItems,
+  }) async {
+    final List<PlaceOrderResponse> responses = [];
+    int combinedTotal = 0;
+
+    for (final entry in groupedItems.entries) {
+      final slug = entry.key;
+      final res = await placeOrder(
+        orderType: orderType,
+        uiOrderType: uiOrderType,
+        customerName: customerName,
+        phone: phone,
+        address: address,
+        note: note,
+        idempotencyKey: '${baseIdempotencyKey}_$slug',
+        items: entry.value,
+        restaurantSlug: slug,
+        restaurantName: slug,
+      );
+      responses.add(res);
+      combinedTotal += res.total;
+    }
+
+    final first = responses.first;
+    final allCodes = responses.map((r) => r.code).join(', ');
+    return PlaceOrderResponse(
+      code: allCodes,
+      trackingToken: first.trackingToken,
+      status: first.status,
+      statusLabel: first.statusLabel,
+      total: combinedTotal,
+      replayed: responses.every((r) => r.replayed),
+    );
+  }
+
   static Future<OrderTrackingResponse> fetchOrderTracking({
     required String code,
     required String trackingToken,
   }) async {
-    final uri = Uri.parse('${ApiConfig.baseUrl}/orders/$code').replace(
+    final primaryCode = code.split(',').first.trim();
+    final uri = Uri.parse('${ApiConfig.baseUrl}/orders/$primaryCode').replace(
       queryParameters: {'token': trackingToken},
     );
 
@@ -447,7 +630,8 @@ class OrderApiService {
       headers: {'Accept': 'application/json'},
     ).timeout(ApiConfig.requestTimeout);
 
-    debugPrint('POLL /orders/$code (${response.statusCode}): ${response.body}');
+    debugPrint(
+        'POLL /orders/$primaryCode (${response.statusCode}): ${response.body}');
 
     if (response.statusCode == 200) {
       try {
@@ -472,7 +656,8 @@ class OrderApiService {
     int? foodRating,
     String? comment,
   }) async {
-    final uri = Uri.parse('${ApiConfig.baseUrl}/orders/$code/review');
+    final primaryCode = code.split(',').first.trim();
+    final uri = Uri.parse('${ApiConfig.baseUrl}/orders/$primaryCode/review');
     final Map<String, dynamic> body = {
       'token': trackingToken,
       'rating': rating,

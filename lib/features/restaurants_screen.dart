@@ -1,3 +1,4 @@
+import 'package:delicious_stop/features/main_navigation_screen.dart';
 import 'package:delicious_stop/features/menu_screen.dart';
 import 'package:delicious_stop/services/menu_api_services.dart';
 import 'package:delicious_stop/services/restaurant_api_service.dart';
@@ -54,6 +55,25 @@ class _RestaurantsScreenState extends State<RestaurantsScreen> {
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _goToHome() {
+    if (widget.onOpenHomeTab != null) {
+      widget.onOpenHomeTab!.call();
+      return;
+    }
+
+    if (Navigator.canPop(context)) {
+      Navigator.popUntil(context, (route) => route.isFirst);
+    } else {
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const MainNavigationScreen(initialIndex: 0),
+        ),
+            (route) => false,
+      );
+    }
   }
 
   Future<void> _fetchList() async {
@@ -124,18 +144,7 @@ class _RestaurantsScreenState extends State<RestaurantsScreen> {
   }
 
   Future<void> _openRestaurant(RestaurantSummary r) async {
-    if (!r.isOpen) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            backgroundColor: darkCharcoal,
-            content: Text('${r.name} is currently closed.'),
-          ),
-        );
-      return;
-    }
-
+    final resolvedCover = resolveMediaUrl(r.cover ?? r.logo);
     MenuApiService.setActiveRestaurant(
       slug: r.slug,
       name: r.name,
@@ -144,19 +153,30 @@ class _RestaurantsScreenState extends State<RestaurantsScreen> {
       ratingAvg: r.rating.avg,
       ratingCount: r.rating.count,
       deliveryFee: r.deliveryFee,
-      cover: r.cover ?? r.logo,
+      cover: resolvedCover,
     );
 
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => MenuScreen(
+      PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 380),
+        reverseTransitionDuration: const Duration(milliseconds: 300),
+        pageBuilder: (_, _, _) => MenuScreen(
           restaurantSlug: r.slug,
           restaurantSummary: r,
           initialCart: widget.cart,
           onCartUpdated: widget.onCartUpdated,
           onOpenHomeTab: widget.onOpenHomeTab,
         ),
+        transitionsBuilder: (_, animation, _, child) {
+          return FadeTransition(
+            opacity: CurvedAnimation(
+              parent: animation,
+              curve: Curves.easeOut,
+            ),
+            child: child,
+          );
+        },
       ),
     );
   }
@@ -185,192 +205,201 @@ class _RestaurantsScreenState extends State<RestaurantsScreen> {
         : 'All areas');
     final items = _visibleRestaurants;
 
-    return Scaffold(
-      backgroundColor: bgCream,
-      body: SafeArea(
-        child: RefreshIndicator(
-          color: primaryRed,
-          onRefresh: _fetchList,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
-            children: [
-              Row(
-                children: [
-                  _circleIconButton(
-                    icon: Icons.arrow_back,
-                    onTap: () => Navigator.pop(context),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Restaurants',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w900,
-                            color: darkCharcoal,
-                          ),
-                        ),
-                        Text(
-                          citySubtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: mutedText,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          _goToHome();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: bgCream,
+        body: SafeArea(
+          child: RefreshIndicator(
+            color: primaryRed,
+            onRefresh: _fetchList,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+              children: [
+                Row(
+                  children: [
+                    _circleIconButton(
+                      icon: Icons.arrow_back,
+                      onTap: _goToHome,
                     ),
-                  ),
-                  _circleIconButton(
-                    icon: Icons.tune,
-                    onTap: _cycleFilter,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: borderStone),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Restaurants',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w900,
+                              color: darkCharcoal,
+                            ),
+                          ),
+                          Text(
+                            citySubtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: mutedText,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    _circleIconButton(
+                      icon: Icons.tune,
+                      onTap: _cycleFilter,
+                    ),
+                  ],
                 ),
-                child: TextField(
-                  controller: _searchController,
-                  onChanged: (val) => setState(() => _query = val),
-                  decoration: InputDecoration(
-                    hintText: 'Search restaurants',
-                    hintStyle: const TextStyle(fontSize: 13, color: mutedText),
-                    prefixIcon: const Icon(
-                      Icons.search,
-                      size: 19,
-                      color: mutedText,
-                    ),
-                    suffixIcon: _query.isNotEmpty
-                        ? IconButton(
-                      icon: const Icon(
-                        Icons.close,
-                        size: 17,
+                const SizedBox(height: 14),
+                Container(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: borderStone),
+                  ),
+                  child: TextField(
+                    controller: _searchController,
+                    onChanged: (val) => setState(() => _query = val),
+                    decoration: InputDecoration(
+                      hintText: 'Search restaurants',
+                      hintStyle:
+                      const TextStyle(fontSize: 13, color: mutedText),
+                      prefixIcon: const Icon(
+                        Icons.search,
+                        size: 19,
                         color: mutedText,
                       ),
-                      onPressed: () {
-                        _searchController.clear();
-                        setState(() => _query = '');
-                      },
-                    )
-                        : null,
-                    border: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 13),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                children: [
-                  _filterChip(
-                    label: 'Popular',
-                    icon: Icons.trending_up,
-                    selected: _selectedFilter == _RestaurantFilter.popular,
-                    onTap: () {
-                      setState(() {
-                        _selectedFilter =
-                        _selectedFilter == _RestaurantFilter.popular
-                            ? null
-                            : _RestaurantFilter.popular;
-                      });
-                      _fetchList();
-                    },
-                  ),
-                  _filterChip(
-                    label: 'Open now',
-                    selected: _selectedFilter == _RestaurantFilter.openNow,
-                    onTap: () {
-                      setState(() {
-                        _selectedFilter =
-                        _selectedFilter == _RestaurantFilter.openNow
-                            ? null
-                            : _RestaurantFilter.openNow;
-                      });
-                      _fetchList();
-                    },
-                  ),
-                  _filterChip(
-                    label: 'Price',
-                    showChevron: true,
-                    selected:
-                    _selectedFilter == _RestaurantFilter.priceLowToHigh,
-                    onTap: () {
-                      setState(() {
-                        _selectedFilter = _selectedFilter ==
-                            _RestaurantFilter.priceLowToHigh
-                            ? null
-                            : _RestaurantFilter.priceLowToHigh;
-                      });
-                      _fetchList();
-                    },
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              const Text(
-                'NEARBY RESTAURANTS',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.7,
-                  color: mutedText,
-                ),
-              ),
-              const SizedBox(height: 10),
-              if (_isLoading && _restaurants.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 40),
-                  child: Center(
-                    child: CircularProgressIndicator(color: primaryRed),
-                  ),
-                )
-              else if (_error != null && _restaurants.isEmpty)
-                Center(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 32),
-                    child: Column(
-                      children: [
-                        Text(
-                          _error!,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: primaryRed),
+                      suffixIcon: _query.isNotEmpty
+                          ? IconButton(
+                        icon: const Icon(
+                          Icons.close,
+                          size: 17,
+                          color: mutedText,
                         ),
-                        const SizedBox(height: 10),
-                        ElevatedButton(
-                          onPressed: _fetchList,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: primaryRed,
-                            foregroundColor: Colors.white,
-                          ),
-                          child: const Text('Retry'),
-                        ),
-                      ],
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _query = '');
+                        },
+                      )
+                          : null,
+                      border: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 13),
                     ),
                   ),
-                )
-              else if (items.isEmpty)
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    _filterChip(
+                      label: 'Popular',
+                      icon: Icons.trending_up,
+                      selected: _selectedFilter == _RestaurantFilter.popular,
+                      onTap: () {
+                        setState(() {
+                          _selectedFilter =
+                          _selectedFilter == _RestaurantFilter.popular
+                              ? null
+                              : _RestaurantFilter.popular;
+                        });
+                        _fetchList();
+                      },
+                    ),
+                    _filterChip(
+                      label: 'Open now',
+                      selected: _selectedFilter == _RestaurantFilter.openNow,
+                      onTap: () {
+                        setState(() {
+                          _selectedFilter =
+                          _selectedFilter == _RestaurantFilter.openNow
+                              ? null
+                              : _RestaurantFilter.openNow;
+                        });
+                        _fetchList();
+                      },
+                    ),
+                    _filterChip(
+                      label: 'Price',
+                      showChevron: true,
+                      selected:
+                      _selectedFilter == _RestaurantFilter.priceLowToHigh,
+                      onTap: () {
+                        setState(() {
+                          _selectedFilter = _selectedFilter ==
+                              _RestaurantFilter.priceLowToHigh
+                              ? null
+                              : _RestaurantFilter.priceLowToHigh;
+                        });
+                        _fetchList();
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                const Text(
+                  'NEARBY RESTAURANTS',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.7,
+                    color: mutedText,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (_isLoading && _restaurants.isEmpty)
                   const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 32),
+                    padding: EdgeInsets.symmetric(vertical: 40),
                     child: Center(
-                      child: Text(
-                        'No restaurants match your filter.',
-                        style: TextStyle(color: mutedText),
+                      child: CircularProgressIndicator(color: primaryRed),
+                    ),
+                  )
+                else if (_error != null && _restaurants.isEmpty)
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 32),
+                      child: Column(
+                        children: [
+                          Text(
+                            _error!,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: primaryRed),
+                          ),
+                          const SizedBox(height: 10),
+                          ElevatedButton(
+                            onPressed: _fetchList,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: primaryRed,
+                              foregroundColor: Colors.white,
+                            ),
+                            child: const Text('Retry'),
+                          ),
+                        ],
                       ),
                     ),
                   )
-                else
-                  ...items.map(_buildRestaurantRowCard),
-            ],
+                else if (items.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 32),
+                      child: Center(
+                        child: Text(
+                          'No restaurants match your filter.',
+                          style: TextStyle(color: mutedText),
+                        ),
+                      ),
+                    )
+                  else
+                    ...items.map(_buildRestaurantRowCard),
+              ],
+            ),
           ),
         ),
       ),
@@ -445,9 +474,13 @@ class _RestaurantsScreenState extends State<RestaurantsScreen> {
   }
 
   Widget _buildRestaurantRowCard(RestaurantSummary r) {
-    final imgUrl = (r.cover?.trim().isNotEmpty == true)
-        ? r.cover!.trim()
-        : (r.logo?.trim().isNotEmpty == true ? r.logo!.trim() : null);
+    final resolvedCover = resolveMediaUrl(r.cover);
+    final resolvedLogo = resolveMediaUrl(r.logo);
+    final imgUrl = (resolvedCover != null && resolvedCover.isNotEmpty)
+        ? resolvedCover
+        : ((resolvedLogo != null && resolvedLogo.isNotEmpty)
+        ? resolvedLogo
+        : null);
     final ratingLabel = r.rating.avg != null
         ? '★ ${r.rating.avg!.toStringAsFixed(1)} (${r.rating.count})'
         : 'New';
@@ -471,16 +504,21 @@ class _RestaurantsScreenState extends State<RestaurantsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
-                height: 124,
-                width: double.infinity,
-                child: (imgUrl != null && imgUrl.startsWith('http'))
-                    ? Image.network(
-                  imgUrl,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => _photoUnavailableBox(),
-                )
-                    : _photoUnavailableBox(),
+              Hero(
+                tag: 'restaurant_hero_${r.slug}',
+                child: SizedBox(
+                  height: 124,
+                  width: double.infinity,
+                  child: (imgUrl != null &&
+                      (imgUrl.startsWith('http://') ||
+                          imgUrl.startsWith('https://')))
+                      ? Image.network(
+                    imgUrl,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => _photoUnavailableBox(),
+                  )
+                      : _photoUnavailableBox(),
+                ),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),

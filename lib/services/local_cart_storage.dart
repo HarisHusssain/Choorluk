@@ -1,18 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:delicious_stop/features/menu_screen.dart';
-import 'package:delicious_stop/services/menu_api_services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 typedef SavedCartMap = Map<MenuItem, int>;
 typedef SavedNotesMap = Map<String, String>;
 
 class LocalCartStorage {
-  static String get _cartKey =>
-      'saved_cart_${MenuApiService.activeRestaurantSlug}';
-
-  static String get _notesKey =>
-      'saved_cart_notes_${MenuApiService.activeRestaurantSlug}';
+  static const String _multiCartKey = 'saved_cart_v2_multi';
+  static const String _multiNotesKey = 'saved_cart_notes_v2_multi';
 
   static Future<void> saveCart(
       SavedCartMap cart, {
@@ -20,69 +16,84 @@ class LocalCartStorage {
       }) async {
     final prefs = await SharedPreferences.getInstance();
 
-    if (cart.isEmpty) {
-      await prefs.remove(_cartKey);
-      await prefs.remove(_notesKey);
+    final activeEntries = cart.entries.where((e) => e.value > 0).toList();
+    if (activeEntries.isEmpty) {
+      await prefs.remove(_multiCartKey);
+      await prefs.remove(_multiNotesKey);
       return;
     }
 
-    final Map<String, int> serializedCart = {};
-    cart.forEach((item, qty) {
-      if (qty > 0) {
-        serializedCart[item.id] = qty;
-      }
-    });
-    await prefs.setString(_cartKey, jsonEncode(serializedCart));
+    final encodedCart = activeEntries
+        .map(
+          (entry) => <String, dynamic>{
+        'qty': entry.value,
+        'item': entry.key.toJson(),
+      },
+    )
+        .toList();
+    await prefs.setString(_multiCartKey, jsonEncode(encodedCart));
 
     if (notesByItemId != null) {
+      final activeKeys = activeEntries
+          .map((e) => '${e.key.restaurantSlug}__${e.key.id}')
+          .toSet();
       final SavedNotesMap cleanedNotes = {};
       for (final entry in notesByItemId.entries) {
-        if (serializedCart.containsKey(entry.key) &&
-            entry.value.trim().isNotEmpty) {
+        if (activeKeys.contains(entry.key) && entry.value.trim().isNotEmpty) {
           cleanedNotes[entry.key] = entry.value.trim();
         }
       }
       if (cleanedNotes.isEmpty) {
-        await prefs.remove(_notesKey);
+        await prefs.remove(_multiNotesKey);
       } else {
-        await prefs.setString(_notesKey, jsonEncode(cleanedNotes));
+        await prefs.setString(_multiNotesKey, jsonEncode(cleanedNotes));
       }
     }
   }
 
-  static Future<SavedCartMap> restoreCart(
-      List<MenuItem> availableMenuItems,
-      ) async {
+  static Future<SavedCartMap> restoreCart([
+    List<MenuItem> availableMenuItems = const [],
+  ]) async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_cartKey);
+    final raw = prefs.getString(_multiCartKey);
     if (raw == null || raw.isEmpty) return {};
 
-    final Map<String, dynamic> decoded = jsonDecode(raw);
-    final Map<String, MenuItem> byId = {
-      for (final item in availableMenuItems) item.id: item,
+    final decoded = jsonDecode(raw);
+    if (decoded is! List) return {};
+
+    final Map<String, MenuItem> byKey = {
+      for (final item in availableMenuItems)
+        '${item.restaurantSlug}__${item.id}': item,
     };
 
     final SavedCartMap restored = {};
-    decoded.forEach((id, qty) {
-      final menuItem = byId[id];
-      final count = (qty as num?)?.toInt() ?? 0;
-      if (menuItem != null && count > 0) {
-        restored[menuItem] = count;
-      }
-    });
+    for (final entry in decoded) {
+      if (entry is! Map) continue;
+      final qty = (entry['qty'] as num?)?.toInt() ?? 0;
+      if (qty <= 0) continue;
+      final itemJson = entry['item'];
+      if (itemJson is! Map) continue;
+
+      final parsed = MenuItem.fromJson(Map<String, dynamic>.from(itemJson));
+      final lookupKey = '${parsed.restaurantSlug}__${parsed.id}';
+      final matched = byKey[lookupKey] ?? parsed;
+      restored[matched] = qty;
+    }
     return restored;
   }
 
   static Future<SavedNotesMap> restoreNotes() async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_notesKey);
+    final raw = prefs.getString(_multiNotesKey);
     if (raw == null || raw.isEmpty) return {};
 
-    final Map<String, dynamic> decoded = jsonDecode(raw);
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map) return {};
+
     final SavedNotesMap restored = {};
-    decoded.forEach((id, note) {
+    decoded.forEach((key, note) {
       if (note is String && note.trim().isNotEmpty) {
-        restored[id] = note.trim();
+        restored[key.toString()] = note.trim();
       }
     });
     return restored;
@@ -90,7 +101,7 @@ class LocalCartStorage {
 
   static Future<void> clearCart() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_cartKey);
-    await prefs.remove(_notesKey);
+    await prefs.remove(_multiCartKey);
+    await prefs.remove(_multiNotesKey);
   }
 }

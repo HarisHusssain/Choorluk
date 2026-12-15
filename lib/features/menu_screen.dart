@@ -1,12 +1,12 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
-import 'cart_screen.dart';
 import 'package:delicious_stop/features/details_screen.dart';
 import 'package:delicious_stop/features/menu_response_model.dart';
 import 'package:delicious_stop/services/local_cart_storage.dart';
 import 'package:delicious_stop/services/menu_api_services.dart';
 import 'package:delicious_stop/services/restaurant_api_service.dart';
+import 'package:flutter/material.dart';
+import 'cart_screen.dart';
 
 class MenuItem {
   final String id;
@@ -19,6 +19,10 @@ class MenuItem {
   final List<String> dealItems;
   final bool isDeal;
   final bool popular;
+  final String restaurantSlug;
+  final String restaurantName;
+  final int restaurantDeliveryFee;
+  final String restaurantCity;
 
   final String _lowerTitle;
   final String _lowerSubtitle;
@@ -35,16 +39,101 @@ class MenuItem {
     this.dealItems = const [],
     this.isDeal = false,
     this.popular = false,
+    this.restaurantSlug = '',
+    this.restaurantName = '',
+    this.restaurantDeliveryFee = 0,
+    this.restaurantCity = '',
   })  : _lowerTitle = title.toLowerCase(),
         _lowerSubtitle = subtitle.toLowerCase(),
         _lowerCategory = category.toLowerCase();
 
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) || (other is MenuItem && other.id == id);
+  MenuItem copyWith({
+    String? id,
+    String? title,
+    String? subtitle,
+    int? price,
+    String? category,
+    String? imagePath,
+    List<String>? ingredients,
+    List<String>? dealItems,
+    bool? isDeal,
+    bool? popular,
+    String? restaurantSlug,
+    String? restaurantName,
+    int? restaurantDeliveryFee,
+    String? restaurantCity,
+  }) {
+    return MenuItem(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      subtitle: subtitle ?? this.subtitle,
+      price: price ?? this.price,
+      category: category ?? this.category,
+      imagePath: imagePath ?? this.imagePath,
+      ingredients: ingredients ?? this.ingredients,
+      dealItems: dealItems ?? this.dealItems,
+      isDeal: isDeal ?? this.isDeal,
+      popular: popular ?? this.popular,
+      restaurantSlug: restaurantSlug ?? this.restaurantSlug,
+      restaurantName: restaurantName ?? this.restaurantName,
+      restaurantDeliveryFee:
+      restaurantDeliveryFee ?? this.restaurantDeliveryFee,
+      restaurantCity: restaurantCity ?? this.restaurantCity,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'subtitle': subtitle,
+    'price': price,
+    'category': category,
+    'imagePath': imagePath,
+    'ingredients': ingredients,
+    'dealItems': dealItems,
+    'isDeal': isDeal,
+    'popular': popular,
+    'restaurantSlug': restaurantSlug,
+    'restaurantName': restaurantName,
+    'restaurantDeliveryFee': restaurantDeliveryFee,
+    'restaurantCity': restaurantCity,
+  };
+
+  factory MenuItem.fromJson(Map<String, dynamic> json) {
+    return MenuItem(
+      id: (json['id'] ?? '').toString(),
+      title: (json['title'] ?? 'Item').toString(),
+      subtitle: (json['subtitle'] ?? '').toString(),
+      price: (json['price'] as num?)?.toInt() ?? 0,
+      category: (json['category'] ?? 'Menu').toString(),
+      imagePath: (json['imagePath'] ?? '').toString(),
+      ingredients: (json['ingredients'] as List?)
+          ?.map((e) => e.toString())
+          .toList() ??
+          const [],
+      dealItems: (json['dealItems'] as List?)
+          ?.map((e) => e.toString())
+          .toList() ??
+          const [],
+      isDeal: json['isDeal'] == true,
+      popular: json['popular'] == true,
+      restaurantSlug: (json['restaurantSlug'] ?? '').toString(),
+      restaurantName: (json['restaurantName'] ?? '').toString(),
+      restaurantDeliveryFee:
+      (json['restaurantDeliveryFee'] as num?)?.toInt() ?? 0,
+      restaurantCity: (json['restaurantCity'] ?? '').toString(),
+    );
+  }
 
   @override
-  int get hashCode => id.hashCode;
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+          (other is MenuItem &&
+              other.id == id &&
+              other.restaurantSlug == restaurantSlug);
+
+  @override
+  int get hashCode => Object.hash(id, restaurantSlug);
 }
 
 class MenuScreen extends StatefulWidget {
@@ -120,9 +209,9 @@ class _MenuScreenState extends State<MenuScreen>
     _restaurantSubtitle = summary?.city.trim().isNotEmpty == true
         ? summary!.city.trim()
         : MenuApiService.activeRestaurantCity;
-    _coverImage = summary?.cover ??
-        summary?.logo ??
-        MenuApiService.activeRestaurantCover;
+    _coverImage = resolveMediaUrl(
+      summary?.cover ?? summary?.logo ?? MenuApiService.activeRestaurantCover,
+    );
     _ratingAvg = summary?.rating.avg ?? MenuApiService.activeRestaurantRatingAvg;
     _ratingCount =
         summary?.rating.count ?? MenuApiService.activeRestaurantRatingCount;
@@ -227,6 +316,18 @@ class _MenuScreenState extends State<MenuScreen>
       final rest = data?.restaurant;
       final bool isOpen = rest?.isOpen ?? true;
 
+      final resolvedSlug = rest?.slug?.trim().isNotEmpty == true
+          ? rest!.slug!.trim()
+          : targetSlug;
+      final resolvedTitle = rest?.name?.trim().isNotEmpty == true
+          ? rest!.name!.trim()
+          : _restaurantTitle;
+      final resolvedCity = rest?.city?.trim().isNotEmpty == true
+          ? rest!.city!.trim()
+          : _restaurantSubtitle;
+      final resolvedFee =
+      ((rest?.deliveryFee ?? 0) > 0) ? rest!.deliveryFee! : _deliveryFee;
+
       final rawCategories = (data?.categories ?? [])
           .where((cat) => cat.id != 15 && cat.name != 'Services')
           .toList();
@@ -256,18 +357,24 @@ class _MenuScreenState extends State<MenuScreen>
               .toList()
               : const [];
 
+          final String resolvedItemImage = resolveMediaUrl(apiItem.image) ?? '';
+
           loadedItems.add(
             MenuItem(
-              id: '${targetSlug}_${apiItem.id ?? 0}',
+              id: '${resolvedSlug}_${apiItem.id ?? 0}',
               title: apiItem.name ?? 'Item',
               subtitle: desc.isNotEmpty ? desc : catName,
               price: apiItem.price ?? 0,
               category: catName,
-              imagePath: apiItem.image?.trim() ?? '',
+              imagePath: resolvedItemImage,
               ingredients: isDealItem ? const [] : parsedList,
               dealItems: isDealItem ? parsedList : const [],
               isDeal: isDealItem,
               popular: isPop,
+              restaurantSlug: resolvedSlug,
+              restaurantName: resolvedTitle,
+              restaurantDeliveryFee: resolvedFee,
+              restaurantCity: resolvedCity,
             ),
           );
         }
@@ -279,28 +386,25 @@ class _MenuScreenState extends State<MenuScreen>
 
       if (!mounted) return;
       setState(() {
-        _activeSlug = rest?.slug?.trim().isNotEmpty == true
-            ? rest!.slug!.trim()
-            : targetSlug;
-        if (rest?.name?.trim().isNotEmpty == true) {
-          _restaurantTitle = rest!.name!.trim();
-        }
-        if (rest?.city?.trim().isNotEmpty == true) {
-          _restaurantSubtitle = rest!.city!.trim();
-        }
-        final fetchedCover = (rest?.cover?.trim().isNotEmpty == true)
-            ? rest!.cover!.trim()
-            : rest?.logo?.trim();
-        if (fetchedCover != null && fetchedCover.isNotEmpty) {
-          _coverImage = fetchedCover;
-        }
+        _activeSlug = resolvedSlug;
+        _restaurantTitle = resolvedTitle;
+        _restaurantSubtitle = resolvedCity;
+        final fetchedCover = resolveMediaUrl(
+          (rest?.cover?.trim().isNotEmpty == true)
+              ? rest!.cover!.trim()
+              : rest?.logo?.trim(),
+        );
+        final summaryCover = resolveMediaUrl(
+          widget.restaurantSummary?.cover ?? widget.restaurantSummary?.logo,
+        );
+        _coverImage = (fetchedCover != null && fetchedCover.isNotEmpty)
+            ? fetchedCover
+            : summaryCover;
         if (rest?.rating?.avg != null) {
           _ratingAvg = rest!.rating!.avg;
           _ratingCount = rest.rating?.count ?? _ratingCount;
         }
-        if ((rest?.deliveryFee ?? 0) > 0) {
-          _deliveryFee = rest!.deliveryFee!;
-        }
+        _deliveryFee = resolvedFee;
         _isRestaurantOpen = isOpen;
         _categories = loadedCategories;
         _allItems = loadedItems;
@@ -334,8 +438,8 @@ class _MenuScreenState extends State<MenuScreen>
             if (snapshot.connectionState == ConnectionState.waiting) {
               return const SizedBox(
                 height: 220,
-                child: Center(
-                    child: CircularProgressIndicator(color: primaryRed)),
+                child:
+                Center(child: CircularProgressIndicator(color: primaryRed)),
               );
             }
             if (snapshot.hasError || !snapshot.hasData) {
@@ -549,7 +653,10 @@ class _MenuScreenState extends State<MenuScreen>
     final displayedItems = _filteredItems;
     final totalItems = _totalCartItems;
     final bool isSearching = _isGlobalSearching;
-    final hasCover = _coverImage != null && _coverImage!.startsWith('http');
+    final resolvedCover = resolveMediaUrl(_coverImage);
+    final hasCover = resolvedCover != null &&
+        (resolvedCover.startsWith('http://') ||
+            resolvedCover.startsWith('https://'));
     final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     return Scaffold(
@@ -656,7 +763,7 @@ class _MenuScreenState extends State<MenuScreen>
                     height: 128,
                     child: hasCover
                         ? Image.network(
-                      _coverImage!,
+                      resolvedCover,
                       fit: BoxFit.cover,
                       errorBuilder: (_, _, _) => _defaultBannerBox(),
                     )
@@ -913,7 +1020,7 @@ class _MenuScreenState extends State<MenuScreen>
   }
 
   Widget _buildItemThumbnail(String imagePath) {
-    final trimmed = imagePath.trim();
+    final trimmed = (resolveMediaUrl(imagePath) ?? imagePath).trim();
     if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
       return Image.network(
         trimmed,

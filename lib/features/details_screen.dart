@@ -66,9 +66,10 @@ class _ItemDetailsSheetState extends State<ItemDetailsSheet> {
       ),
     );
 
-    if (imagePath.startsWith('http://') || imagePath.startsWith('https://')) {
+    final trimmed = (resolveMediaUrl(imagePath) ?? imagePath).trim();
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
       return Image.network(
-        imagePath,
+        trimmed,
         height: 250,
         width: double.infinity,
         fit: BoxFit.cover,
@@ -76,9 +77,9 @@ class _ItemDetailsSheetState extends State<ItemDetailsSheet> {
       );
     }
 
-    if (imagePath.isNotEmpty) {
+    if (trimmed.isNotEmpty) {
       return Image.asset(
-        imagePath,
+        trimmed,
         height: 250,
         width: double.infinity,
         fit: BoxFit.cover,

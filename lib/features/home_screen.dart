@@ -1,13 +1,14 @@
 import 'dart:async';
 
-import 'package:delicious_stop/features/hero_banner.dart';
 import 'package:delicious_stop/features/main_navigation_screen.dart';
 import 'package:delicious_stop/features/menu_screen.dart';
 import 'package:delicious_stop/features/restaurants_screen.dart';
+import 'package:delicious_stop/features/smart_food_image.dart';
 import 'package:delicious_stop/features/todays_deals.dart';
 import 'package:delicious_stop/services/local_cart_storage.dart';
 import 'package:delicious_stop/services/menu_api_services.dart';
 import 'package:delicious_stop/services/restaurant_api_service.dart';
+import 'package:delicious_stop/theme/choorluk_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -30,12 +31,6 @@ class HomeScreen extends StatefulWidget {
 }
 
 class HomeScreenState extends State<HomeScreen> {
-  static const Color bgCream = Color(0xFFFAF8F5);
-  static const Color darkCharcoal = Color(0xFF1C1815);
-  static const Color mutedText = Color(0xFF665D55);
-  static const Color primaryRed = Color(0xFFD81330);
-  static const Color borderStone = Color(0xFFE8E1D9);
-
   static const Set<String> _knownSectionKeys = {
     'top_city',
     'top_rated',
@@ -48,16 +43,18 @@ class HomeScreenState extends State<HomeScreen> {
   };
 
   late final Map<MenuItem, int> _cart;
-  final GlobalKey<HeroBannerState> _heroKey = GlobalKey<HeroBannerState>();
   final GlobalKey<TodaysDealsGridState> _dealsKey =
   GlobalKey<TodaysDealsGridState>();
   final TextEditingController _searchController = TextEditingController();
 
   List<RestaurantSummary> _restaurants = [];
   List<HomeSection> _homeSections = [];
+  List<DishItemCard> _apiMostOrderedItems = [];
+  List<dynamic> _cuisines = [];
   List<CitySummary> _cities = [];
   String _locationLabel = '';
   String? _activeCity;
+  String? _selectedCuisineSlug;
   String _searchQuery = '';
 
   bool _isLoadingRestaurants = true;
@@ -87,7 +84,6 @@ class HomeScreenState extends State<HomeScreen> {
       _loadRestaurants(silent: true),
       _loadHomeFeed(),
     ]);
-    _heroKey.currentState?.reload();
     _dealsKey.currentState?.reload();
   }
 
@@ -107,6 +103,49 @@ class HomeScreenState extends State<HomeScreen> {
     } catch (_) {}
   }
 
+  String? _cuisineSlugOf(dynamic entry) {
+    if (entry is Map) {
+      final slug = entry['slug']?.toString().trim() ?? '';
+      return slug.isNotEmpty ? slug : null;
+    }
+    try {
+      final slug = (entry as dynamic).slug?.toString().trim() ?? '';
+      return slug.isNotEmpty ? slug : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String _cuisineNameOf(dynamic entry) {
+    if (entry is Map) {
+      return (entry['name'] ?? entry['slug'] ?? '').toString().trim();
+    }
+    try {
+      return ((entry as dynamic).name ?? (entry as dynamic).slug ?? '')
+          .toString()
+          .trim();
+    } catch (_) {
+      return entry.toString();
+    }
+  }
+
+  Map<String, dynamic>? _seeAllMap(HomeSection section) {
+    try {
+      final raw = (section as dynamic).seeAll ?? (section as dynamic).see_all;
+      if (raw is Map<String, dynamic>) return raw;
+      if (raw is Map) return Map<String, dynamic>.from(raw);
+      if (raw != null) {
+        final endpoint = (raw as dynamic).endpoint?.toString() ?? '';
+        final params = (raw as dynamic).params;
+        return {
+          'endpoint': endpoint,
+          'params': params is Map ? Map<String, dynamic>.from(params) : const {},
+        };
+      }
+    } catch (_) {}
+    return null;
+  }
+
   Future<void> _loadHomeFeed() async {
     try {
       final feed = await RestaurantApiService.fetchHome(city: _activeCity);
@@ -120,8 +159,53 @@ class HomeScreenState extends State<HomeScreen> {
       )
           .toList();
 
-      final apiCity = feed.city?.trim();
+      final List<DishItemCard> dynamicMostOrdered = [];
+      final Set<int> seenIds = {};
 
+      for (final section in filteredSections) {
+        if (section.type != 'items') continue;
+        final keyLower = section.key.toLowerCase();
+        final titleLower = section.title.toLowerCase();
+        final isMostOrdered = keyLower.contains('most_ordered') ||
+            keyLower.contains('top_picks') ||
+            keyLower.contains('most_popular') ||
+            titleLower.contains('most ordered') ||
+            titleLower.contains('popular');
+        if (!isMostOrdered) continue;
+
+        for (final entry in section.items) {
+          if (entry is DishItemCard && seenIds.add(entry.id)) {
+            dynamicMostOrdered.add(entry);
+          }
+        }
+      }
+
+      if (dynamicMostOrdered.isEmpty) {
+        try {
+          final popularItems = await RestaurantApiService.fetchItems(
+            city: _activeCity,
+            popularOnly: true,
+            sort: 'popular',
+            perPage: 6,
+          );
+          for (final item in popularItems) {
+            if (seenIds.add(item.id)) {
+              dynamicMostOrdered.add(item);
+            }
+          }
+        } catch (_) {}
+      }
+
+      final apiCity = feed.city?.trim();
+      List<dynamic> parsedCuisines = const [];
+      try {
+        final rawCuisines = (feed as dynamic).cuisines;
+        if (rawCuisines is List) {
+          parsedCuisines = rawCuisines;
+        }
+      } catch (_) {}
+
+      if (!mounted) return;
       setState(() {
         if (apiCity != null && apiCity.isNotEmpty) {
           _activeCity = apiCity;
@@ -129,7 +213,11 @@ class HomeScreenState extends State<HomeScreen> {
             _locationLabel = apiCity;
           }
         }
+        if (parsedCuisines.isNotEmpty) {
+          _cuisines = parsedCuisines;
+        }
         _homeSections = filteredSections;
+        _apiMostOrderedItems = dynamicMostOrdered;
       });
     } catch (_) {}
   }
@@ -187,33 +275,40 @@ class HomeScreenState extends State<HomeScreen> {
 
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: ChoorlukColors.lightSurfaceContainerLowest,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(ChoorlukRadius.xl),
+        ),
       ),
       builder: (ctx) {
         return SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+            padding: const EdgeInsets.fromLTRB(
+              ChoorlukSpacing.gutterMd,
+              14,
+              ChoorlukSpacing.gutterMd,
+              18,
+            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Select area',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: darkCharcoal,
+                  style: ChoorlukTypography.titleLg(
+                    color: ChoorlukColors.brandEspresso,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: ChoorlukSpacing.gutterSm),
                 if (options.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
                     child: Text(
                       'No areas available right now.',
-                      style: TextStyle(fontSize: 13, color: mutedText),
+                      style: ChoorlukTypography.bodySm(
+                        color: ChoorlukColors.lightOnSurfaceVariant,
+                      ),
                     ),
                   )
                 else
@@ -223,25 +318,32 @@ class HomeScreenState extends State<HomeScreen> {
                       contentPadding: EdgeInsets.zero,
                       leading: Icon(
                         Icons.location_on_outlined,
-                        color: selected ? primaryRed : mutedText,
+                        color: selected
+                            ? ChoorlukColors.brandCrimson
+                            : ChoorlukColors.lightOnSurfaceVariant,
                       ),
                       title: Text(
                         area,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight:
-                          selected ? FontWeight.w700 : FontWeight.w500,
-                          color: darkCharcoal,
+                        style: selected
+                            ? ChoorlukTypography.labelLg(
+                          color: ChoorlukColors.brandEspresso,
+                        )
+                            : ChoorlukTypography.bodyMd(
+                          color: ChoorlukColors.brandEspresso,
                         ),
                       ),
                       trailing: selected
-                          ? const Icon(Icons.check_circle, color: primaryRed)
+                          ? const Icon(
+                        Icons.check_circle,
+                        color: ChoorlukColors.brandCrimson,
+                      )
                           : null,
                       onTap: () {
                         Navigator.pop(ctx);
                         setState(() {
                           _locationLabel = area;
                           _activeCity = area;
+                          _selectedCuisineSlug = null;
                         });
                         _loadRestaurants();
                         _loadHomeFeed();
@@ -355,12 +457,15 @@ class HomeScreenState extends State<HomeScreen> {
     widget.onCartUpdated?.call();
   }
 
-  Future<void> _openRestaurantsScreen() async {
+  Future<void> _openRestaurantsScreen({
+    String? cityOverride,
+    String? sortOverride,
+  }) async {
     await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => RestaurantsScreen(
-          city: _activeCity,
+          city: cityOverride ?? _activeCity,
           initialRestaurants: _restaurants,
           cart: _cart,
           onCartUpdated: () {
@@ -381,13 +486,34 @@ class HomeScreenState extends State<HomeScreen> {
     widget.onCartUpdated?.call();
   }
 
+  void _onSeeAllSection(HomeSection section) {
+    final seeAll = _seeAllMap(section);
+    final endpoint = seeAll?['endpoint']?.toString().trim() ?? '';
+    final rawParams = seeAll?['params'];
+    final Map<String, dynamic> params = rawParams is Map
+        ? Map<String, dynamic>.from(rawParams)
+        : const {};
+
+    if (section.type == 'restaurants' || endpoint.contains('/restaurants')) {
+      _openRestaurantsScreen(
+        cityOverride: params['city']?.toString() ?? _activeCity,
+        sortOverride: params['sort']?.toString(),
+      );
+      return;
+    }
+
+    _openRestaurantMenu(
+      initialSearch: _selectedCuisineSlug,
+    );
+  }
+
   void _onSelectRestaurant(RestaurantSummary restaurant) {
     if (!restaurant.isOpen) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            backgroundColor: darkCharcoal,
+            backgroundColor: ChoorlukColors.brandEspresso,
             content: Text('${restaurant.name} is currently closed.'),
           ),
         );
@@ -424,56 +550,78 @@ class HomeScreenState extends State<HomeScreen> {
     widget.onCartUpdated?.call();
   }
 
-  String _formatPkr(int amount) {
-    final formatted = amount.toString().replaceAllMapped(
-      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-          (m) => '${m[1]},',
-    );
-    return 'PKR $formatted';
+  bool _matchesCuisine(dynamic entry) {
+    final selected = _selectedCuisineSlug?.trim().toLowerCase();
+    if (selected == null || selected.isEmpty) return true;
+
+    try {
+      final rawCuisine = (entry as dynamic).cuisine;
+      if (rawCuisine != null &&
+          rawCuisine.toString().toLowerCase().contains(selected)) {
+        return true;
+      }
+    } catch (_) {}
+
+    try {
+      final rawCuisines = (entry as dynamic).cuisines;
+      if (rawCuisines is List &&
+          rawCuisines.any((c) => c.toString().toLowerCase().contains(selected))) {
+        return true;
+      }
+    } catch (_) {}
+
+    if (entry is DishItemCard) {
+      final cat = (entry.categoryName ?? '').toLowerCase();
+      final name = entry.name.toLowerCase();
+      final desc = (entry.description ?? '').toLowerCase();
+      return cat.contains(selected) ||
+          name.contains(selected) ||
+          desc.contains(selected);
+    }
+
+    return true;
   }
 
   List<RestaurantSummary> get _filteredRestaurants {
     final q = _searchQuery.trim().toLowerCase();
-    if (q.isEmpty) return _restaurants;
     return _restaurants.where((r) {
-      return r.name.toLowerCase().contains(q) ||
+      final matchesQuery = q.isEmpty ||
+          r.name.toLowerCase().contains(q) ||
           r.city.toLowerCase().contains(q);
+      return matchesQuery && _matchesCuisine(r);
     }).toList();
   }
 
   List<DishItemCard> get _mostOrderedDishes {
     final q = _searchQuery.trim().toLowerCase();
-    final List<DishItemCard> prioritized = [];
+    return _apiMostOrderedItems
+        .where((dish) {
+      final restName = dish.restaurant?['name']?.toString() ?? '';
+      final matchesQuery = q.isEmpty ||
+          dish.name.toLowerCase().contains(q) ||
+          (dish.description ?? '').toLowerCase().contains(q) ||
+          restName.toLowerCase().contains(q);
+      return matchesQuery && _matchesCuisine(dish);
+    })
+        .take(4)
+        .toList();
+  }
 
+  HomeSection? get _popularRestaurantsSection {
     for (final section in _homeSections) {
-      if (section.type != 'items') continue;
-      final bool isMostOrderedSection =
-          section.key.toLowerCase().contains('most_ordered') ||
-              section.title.toLowerCase().contains('most ordered') ||
-              section.key.toLowerCase().contains('top_picks') ||
-              section.key.toLowerCase().contains('most_popular');
-      if (!isMostOrderedSection) continue;
-
-      for (final entry in section.items) {
-        if (entry is! DishItemCard) continue;
-        final restName = entry.restaurant?['name']?.toString() ?? '';
-        final matchesQuery = q.isEmpty ||
-            entry.name.toLowerCase().contains(q) ||
-            (entry.description ?? '').toLowerCase().contains(q) ||
-            restName.toLowerCase().contains(q);
-        if (!matchesQuery) continue;
-
-        prioritized.add(entry);
+      if (section.type == 'restaurants' &&
+          (section.key == 'top_city' || section.key == 'top_rated')) {
+        return section;
       }
     }
-
-    return prioritized.take(4).toList();
+    return null;
   }
 
   @override
   Widget build(BuildContext context) {
     final nearRestaurants = _filteredRestaurants;
     final mostOrdered = _mostOrderedDishes;
+    final popularSection = _popularRestaurantsSection;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -481,11 +629,11 @@ class HomeScreenState extends State<HomeScreen> {
         statusBarColor: Colors.transparent,
         statusBarIconBrightness: Brightness.dark,
         statusBarBrightness: Brightness.light,
-        systemNavigationBarColor: Colors.white,
+        systemNavigationBarColor: ChoorlukColors.lightSurfaceContainerLowest,
         systemNavigationBarIconBrightness: Brightness.dark,
       ),
       child: Scaffold(
-        backgroundColor: bgCream,
+        backgroundColor: ChoorlukColors.brandAlabaster,
         body: SafeArea(
           bottom: false,
           child: Column(
@@ -493,55 +641,61 @@ class HomeScreenState extends State<HomeScreen> {
               _buildHeader(),
               Expanded(
                 child: RefreshIndicator(
-                  color: primaryRed,
+                  color: ChoorlukColors.brandCrimson,
                   onRefresh: refreshStatusSilently,
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: EdgeInsets.fromLTRB(
-                      16,
-                      8,
-                      16,
-                      10 + bottomInset,
+                      ChoorlukSpacing.pageMargin,
+                      6,
+                      ChoorlukSpacing.pageMargin,
+                      ChoorlukSpacing.gridGutter + bottomInset,
                     ),
                     children: [
                       _buildSearchBar(),
-                      const SizedBox(height: 12),
-                      HeroBanner(
-                        key: _heroKey,
-                        height: 210,
-                        onOrderNow: (item) {
-                          _addToCart(item);
-                          _openRestaurantMenu();
-                        },
-                      ),
+                      const SizedBox(height: 10),
+                      _buildFilterChips(),
                       const SizedBox(height: 14),
                       _buildSectionHeading(
-                        'Restaurants near you',
-                        onSeeAll: _openRestaurantsScreen,
-                      ),
-                      const SizedBox(height: 8),
-                      _buildRestaurantsNearYou(nearRestaurants),
-                      const SizedBox(height: 14),
-                      _buildSectionHeading(
-                        'Today’s deals',
+                        "Today's deals",
                         onSeeAll: () => _openRestaurantMenu(
                           initialSearch: 'deal',
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: ChoorlukSpacing.gutterSm),
                       TodaysDealsGrid(
                         key: _dealsKey,
                         cart: _cart,
                         onAddToCart: _addToCart,
                         onDecrementItem: _decrementFromCart,
                       ),
+                      const SizedBox(height: 14),
+                      _buildSectionHeading(
+                        'Popular near you',
+                        onSeeAll: popularSection != null
+                            ? () => _onSeeAllSection(popularSection)
+                            : _openRestaurantsScreen,
+                      ),
+                      const SizedBox(height: ChoorlukSpacing.gutterSm),
+                      _buildRestaurantsNearYou(nearRestaurants),
                       if (mostOrdered.isNotEmpty) ...[
                         const SizedBox(height: 14),
                         _buildSectionHeading(
                           'Most ordered',
-                          onSeeAll: () => _openRestaurantMenu(),
+                          onSeeAll: () {
+                            final mostOrderedSection = _homeSections.firstWhere(
+                                  (s) =>
+                              s.type == 'items' &&
+                                  (s.key.contains('most_ordered') ||
+                                      s.title
+                                          .toLowerCase()
+                                          .contains('most ordered')),
+                              orElse: () => _homeSections.first,
+                            );
+                            _onSeeAllSection(mostOrderedSection);
+                          },
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: ChoorlukSpacing.gutterSm),
                         ...mostOrdered.map(_buildMostOrderedRow),
                       ],
                     ],
@@ -555,9 +709,82 @@ class HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Widget _buildFilterChips() {
+    final List<({String? slug, String label})> chips = [
+      (slug: null, label: 'For you'),
+      if (_cuisines.isNotEmpty)
+        ..._cuisines.map(
+              (c) => (slug: _cuisineSlugOf(c), label: _cuisineNameOf(c)),
+        )
+      else ...[
+        (slug: 'deals', label: 'Burger deals'),
+        (slug: 'shawarma', label: 'Shawarma'),
+        (slug: 'biryani-rice', label: 'Rice'),
+      ],
+    ];
+
+    return SizedBox(
+      height: 36,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: chips.length,
+        separatorBuilder: (_, _) =>
+        const SizedBox(width: ChoorlukSpacing.gutterSm),
+        itemBuilder: (context, index) {
+          final item = chips[index];
+          final isSelected = item.slug == null
+              ? _selectedCuisineSlug == null
+              : _selectedCuisineSlug == item.slug;
+
+          return AnimatedContainer(
+            duration: ChoorlukMotion.stateChangeDuration,
+            curve: ChoorlukMotion.stateChangeCurve,
+            decoration: BoxDecoration(
+              color: isSelected
+                  ? ChoorlukColors.brandEspresso
+                  : ChoorlukColors.lightSurfaceContainerLowest,
+              borderRadius: ChoorlukRadius.pillBorderRadius,
+              border: Border.all(
+                color: isSelected
+                    ? ChoorlukColors.brandEspresso
+                    : ChoorlukColors.lightOutlineVariant,
+              ),
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: ChoorlukRadius.pillBorderRadius,
+                onTap: () {
+                  setState(() {
+                    _selectedCuisineSlug = item.slug;
+                  });
+                },
+                child: Align(
+                  alignment: Alignment.center,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: Text(
+                      item.label,
+                      style: ChoorlukTypography.labelMd(
+                        color: isSelected
+                            ? Colors.white
+                            : ChoorlukColors.brandEspresso,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildHeader() {
-    final locationDisplay =
-    _locationLabel.isNotEmpty ? _locationLabel : 'Select location';
+    final locationDisplay = _locationLabel.isNotEmpty
+        ? _locationLabel
+        : 'University Town & Tehkal';
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
@@ -566,15 +793,13 @@ class HomeScreenState extends State<HomeScreen> {
           Image.asset(
             'assets/choorlak.png',
             width: 112,
-            height: 52,
+            height: 48,
             fit: BoxFit.contain,
             semanticLabel: 'Choorluk',
-            errorBuilder: (_, _, _) => const Text(
-              'CHOORLUK',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w900,
-                color: darkCharcoal,
+            errorBuilder: (_, _, _) => Text(
+              'Choorluk',
+              style: ChoorlukTypography.headlineSm(
+                color: ChoorlukColors.brandCrimson,
               ),
             ),
           ),
@@ -583,26 +808,25 @@ class HomeScreenState extends State<HomeScreen> {
             child: Align(
               alignment: Alignment.centerRight,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 190),
+                constraints: const BoxConstraints(maxWidth: 205),
                 child: Material(
-                  color: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    side: const BorderSide(color: borderStone),
+                  color: ChoorlukColors.lightSurfaceContainerLow,
+                  shape: const StadiumBorder(
+                    side: BorderSide(color: ChoorlukColors.lightOutlineVariant),
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
                     onTap: _showLocationPickerSheet,
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 44),
+                      constraints: const BoxConstraints(minHeight: 40),
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
                         child: Row(
                           children: [
                             const Icon(
                               Icons.location_on_outlined,
                               size: 14,
-                              color: darkCharcoal,
+                              color: ChoorlukColors.brandEspresso,
                             ),
                             const SizedBox(width: 6),
                             Expanded(
@@ -610,18 +834,16 @@ class HomeScreenState extends State<HomeScreen> {
                                 locationDisplay,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: darkCharcoal,
+                                style: ChoorlukTypography.labelSm(
+                                  color: ChoorlukColors.brandEspresso,
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 4),
+                            const SizedBox(width: ChoorlukSpacing.gutterXs),
                             const Icon(
                               Icons.keyboard_arrow_down,
-                              size: 14,
-                              color: mutedText,
+                              size: 15,
+                              color: ChoorlukColors.lightOnSurfaceVariant,
                             ),
                           ],
                         ),
@@ -639,10 +861,10 @@ class HomeScreenState extends State<HomeScreen> {
 
   Widget _buildSearchBar() {
     return Material(
-      color: Colors.white,
+      color: ChoorlukColors.lightSurfaceContainerLowest,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: borderStone),
+        borderRadius: ChoorlukRadius.inputBorderRadius,
+        side: const BorderSide(color: ChoorlukColors.lightOutlineVariant),
       ),
       clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
@@ -650,8 +872,12 @@ class HomeScreenState extends State<HomeScreen> {
         child: Row(
           children: [
             const SizedBox(width: 13),
-            const Icon(Icons.search, size: 18, color: mutedText),
-            const SizedBox(width: 8),
+            const Icon(
+              Icons.search,
+              size: 18,
+              color: ChoorlukColors.lightOnSurfaceVariant,
+            ),
+            const SizedBox(width: ChoorlukSpacing.gutterSm),
             Expanded(
               child: TextField(
                 controller: _searchController,
@@ -659,21 +885,19 @@ class HomeScreenState extends State<HomeScreen> {
                 onSubmitted: (val) =>
                     _openRestaurantMenu(initialSearch: val.trim()),
                 textInputAction: TextInputAction.search,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w400,
-                  color: darkCharcoal,
+                style: ChoorlukTypography.bodyMd(
+                  color: ChoorlukColors.brandEspresso,
                 ),
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   hintText: 'Search dishes or restaurants',
-                  hintStyle: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w400,
-                    color: mutedText,
+                  hintStyle: ChoorlukTypography.bodyMd(
+                    color: ChoorlukColors.lightOnSurfaceVariant,
                   ),
                   border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
                   isDense: true,
-                  contentPadding: EdgeInsets.symmetric(vertical: 12),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
                 ),
               ),
             ),
@@ -684,12 +908,20 @@ class HomeScreenState extends State<HomeScreen> {
                   _searchController.clear();
                   setState(() => _searchQuery = '');
                 },
-                icon: const Icon(Icons.close, size: 16, color: mutedText),
+                icon: const Icon(
+                  Icons.close,
+                  size: 16,
+                  color: ChoorlukColors.lightOnSurfaceVariant,
+                ),
               ),
             IconButton(
               tooltip: 'Filters',
               onPressed: _openRestaurantsScreen,
-              icon: const Icon(Icons.tune, size: 16, color: mutedText),
+              icon: const Icon(
+                Icons.tune,
+                size: 17,
+                color: ChoorlukColors.brandEspresso,
+              ),
             ),
           ],
         ),
@@ -699,32 +931,29 @@ class HomeScreenState extends State<HomeScreen> {
 
   Widget _buildSectionHeading(String title, {required VoidCallback onSeeAll}) {
     return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 40),
+      constraints: const BoxConstraints(minHeight: 36),
       child: Row(
         children: [
           Expanded(
             child: Text(
               title,
-              style: const TextStyle(
-                fontSize: 19,
-                fontWeight: FontWeight.w800,
-                color: darkCharcoal,
+              style: ChoorlukTypography.headlineSm(
+                color: ChoorlukColors.brandEspresso,
               ),
             ),
           ),
           TextButton(
             onPressed: onSeeAll,
             style: TextButton.styleFrom(
-              foregroundColor: primaryRed,
-              minimumSize: const Size(56, 38),
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              foregroundColor: ChoorlukColors.brandCrimson,
+              minimumSize: const Size(52, 34),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
-            child: const Text(
+            child: Text(
               'See all',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
+              style: ChoorlukTypography.labelLg(
+                color: ChoorlukColors.brandCrimson,
               ),
             ),
           ),
@@ -736,8 +965,10 @@ class HomeScreenState extends State<HomeScreen> {
   Widget _buildRestaurantsNearYou(List<RestaurantSummary> list) {
     if (_isLoadingRestaurants && _restaurants.isEmpty) {
       return const SizedBox(
-        height: 112,
-        child: Center(child: CircularProgressIndicator(color: primaryRed)),
+        height: 120,
+        child: Center(
+          child: CircularProgressIndicator(color: ChoorlukColors.brandCrimson),
+        ),
       );
     }
 
@@ -747,7 +978,9 @@ class HomeScreenState extends State<HomeScreen> {
           Expanded(
             child: Text(
               _restaurantsError!,
-              style: const TextStyle(color: primaryRed, fontSize: 12),
+              style: ChoorlukTypography.bodySm(
+                color: ChoorlukColors.brandCrimson,
+              ),
             ),
           ),
           TextButton(
@@ -763,19 +996,21 @@ class HomeScreenState extends State<HomeScreen> {
         width: double.infinity,
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: borderStone),
+          color: ChoorlukColors.lightSurfaceContainerLowest,
+          borderRadius: ChoorlukRadius.cardBorderRadius,
+          border: Border.all(color: ChoorlukColors.lightOutlineVariant),
         ),
-        child: const Text(
+        child: Text(
           'No restaurants found for this filter.',
-          style: TextStyle(fontSize: 13, color: mutedText),
+          style: ChoorlukTypography.bodySm(
+            color: ChoorlukColors.lightOnSurfaceVariant,
+          ),
         ),
       );
     }
 
     return SizedBox(
-      height: 126,
+      height: 136,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: list.length,
@@ -795,15 +1030,17 @@ class HomeScreenState extends State<HomeScreen> {
         : (r.logo?.trim().isNotEmpty == true ? r.logo!.trim() : null);
 
     return Opacity(
-      opacity: r.isOpen ? 1.0 : 0.6,
+      opacity: r.isOpen ? 1.0 : 0.65,
       child: SizedBox(
         width: 176,
         child: Material(
-          color: Colors.white,
+          color: ChoorlukColors.lightSurfaceContainerLowest,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: ChoorlukRadius.cardBorderRadius,
             side: BorderSide(
-              color: isSelected && r.isOpen ? primaryRed : borderStone,
+              color: isSelected && r.isOpen
+                  ? ChoorlukColors.brandCrimson
+                  : ChoorlukColors.lightOutlineVariant,
               width: isSelected && r.isOpen ? 1.5 : 1,
             ),
           ),
@@ -814,7 +1051,7 @@ class HomeScreenState extends State<HomeScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SizedBox(
-                  height: 66,
+                  height: 76,
                   width: double.infinity,
                   child: (imgUrl != null && imgUrl.startsWith('http'))
                       ? Image.network(
@@ -825,7 +1062,7 @@ class HomeScreenState extends State<HomeScreen> {
                       : _restaurantFallback(),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(9, 7, 9, 7),
+                  padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -836,10 +1073,8 @@ class HomeScreenState extends State<HomeScreen> {
                               r.name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: darkCharcoal,
+                              style: ChoorlukTypography.titleMd(
+                                color: ChoorlukColors.brandEspresso,
                               ),
                             ),
                           ),
@@ -851,15 +1086,14 @@ class HomeScreenState extends State<HomeScreen> {
                                 vertical: 1,
                               ),
                               decoration: BoxDecoration(
-                                color: Colors.grey.shade200,
-                                borderRadius: BorderRadius.circular(5),
+                                color: ChoorlukColors.lightSurfaceContainerLow,
+                                borderRadius:
+                                ChoorlukRadius.badgeBorderRadius,
                               ),
-                              child: const Text(
+                              child: Text(
                                 'Closed',
-                                style: TextStyle(
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: darkCharcoal,
+                                style: ChoorlukTypography.labelSm(
+                                  color: ChoorlukColors.brandEspresso,
                                 ),
                               ),
                             ),
@@ -869,20 +1103,18 @@ class HomeScreenState extends State<HomeScreen> {
                       Row(
                         children: [
                           const Icon(
-                            Icons.star_border,
-                            size: 13,
-                            color: primaryRed,
+                            Icons.star_border_rounded,
+                            size: 13.5,
+                            color: ChoorlukColors.brandCrimson,
                           ),
-                          const SizedBox(width: 4),
+                          const SizedBox(width: 3),
                           Expanded(
                             child: Text(
                               ratingText,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: mutedText,
+                              style: ChoorlukTypography.bodySm(
+                                color: ChoorlukColors.lightOnSurfaceVariant,
                               ),
                             ),
                           ),
@@ -901,24 +1133,34 @@ class HomeScreenState extends State<HomeScreen> {
 
   Widget _restaurantFallback() {
     return Container(
-      color: const Color(0xFFEDE8E0),
+      color: ChoorlukColors.lightSurfaceContainerLow,
       alignment: Alignment.center,
-      child: const Icon(Icons.storefront_rounded, color: primaryRed, size: 24),
+      child: const Icon(
+        Icons.storefront_rounded,
+        color: ChoorlukColors.brandCrimson,
+        size: 24,
+      ),
     );
   }
 
   Widget _buildMostOrderedRow(DishItemCard dish) {
     final restSlug = dish.restaurant?['slug']?.toString().trim() ?? '';
     final restName = dish.restaurant?['name']?.toString().trim() ?? '';
+    final matchedSummary = _findRestaurantBySlug(restSlug);
+    final restFee = matchedSummary?.deliveryFee ??
+        ((dish.restaurant?['delivery_fee'] as num?)?.toInt() ?? 0);
+    final restCity = dish.restaurant?['city']?.toString().trim() ??
+        matchedSummary?.city ??
+        _locationLabel;
     final img = dish.image?.trim() ?? '';
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: ChoorlukSpacing.gutterSm),
       child: Material(
-        color: Colors.white,
+        color: ChoorlukColors.lightSurfaceContainerLowest,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: const BorderSide(color: borderStone),
+          borderRadius: ChoorlukRadius.cardBorderRadius,
+          side: const BorderSide(color: ChoorlukColors.lightOutlineVariant),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -935,24 +1177,35 @@ class HomeScreenState extends State<HomeScreen> {
                 imagePath: img,
                 isDeal: dish.isDeal,
                 popular: dish.popular,
+                restaurantSlug: restSlug,
+                restaurantName: restName,
+                restaurantDeliveryFee: restFee,
+                restaurantCity: restCity,
               ),
             );
-            _openRestaurantMenu(
-              restaurantSlug: restSlug.isNotEmpty ? restSlug : null,
-              restaurantName: restName.isNotEmpty ? restName : null,
-            );
+            ScaffoldMessenger.of(context)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                SnackBar(
+                  backgroundColor: ChoorlukColors.brandEspresso,
+                  content: Text(
+                    restName.isNotEmpty
+                        ? 'Added ${dish.name} from $restName'
+                        : 'Added ${dish.name} to cart',
+                  ),
+                ),
+              );
           },
           child: Padding(
-            padding: const EdgeInsets.all(8),
+            padding: const EdgeInsets.all(ChoorlukSpacing.gutterSm),
             child: Row(
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: SizedBox(
-                    width: 48,
-                    height: 46,
-                    child: _dishThumb(img),
-                  ),
+                SmartFoodImage(
+                  imagePathOrUrl: img,
+                  width: 48,
+                  height: 46,
+                  fit: BoxFit.cover,
+                  borderRadius: ChoorlukRadius.badgeBorderRadius,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -963,10 +1216,8 @@ class HomeScreenState extends State<HomeScreen> {
                         dish.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w800,
-                          color: darkCharcoal,
+                        style: ChoorlukTypography.titleMd(
+                          color: ChoorlukColors.brandEspresso,
                         ),
                       ),
                       if (restName.isNotEmpty) ...[
@@ -975,63 +1226,32 @@ class HomeScreenState extends State<HomeScreen> {
                           restName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                            color: mutedText,
+                          style: ChoorlukTypography.bodySm(
+                            color: ChoorlukColors.lightOnSurfaceVariant,
                           ),
                         ),
                       ],
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: ChoorlukSpacing.gutterSm),
                 Text(
-                  _formatPkr(dish.price),
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                    color: primaryRed,
+                  ChoorlukTheme.formatPrice(dish.price),
+                  style: ChoorlukTypography.labelLg(
+                    color: ChoorlukColors.brandCrimson,
                   ),
                 ),
                 const SizedBox(width: 6),
                 const Icon(
-                  Icons.chevron_right,
-                  size: 16,
-                  color: primaryRed,
+                  Icons.add_circle_outline,
+                  size: 18,
+                  color: ChoorlukColors.brandCrimson,
                 ),
               ],
             ),
           ),
         ),
       ),
-    );
-  }
-
-  Widget _dishThumb(String source) {
-    final trimmed = source.trim();
-    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-      return Image.network(
-        trimmed,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => _dishPlaceholder(),
-      );
-    }
-    if (trimmed.startsWith('assets/')) {
-      return Image.asset(
-        trimmed,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => _dishPlaceholder(),
-      );
-    }
-    return _dishPlaceholder();
-  }
-
-  Widget _dishPlaceholder() {
-    return Container(
-      color: const Color(0xFFF3EBDD),
-      alignment: Alignment.center,
-      child: const Icon(Icons.fastfood_rounded, color: primaryRed, size: 20),
     );
   }
 }

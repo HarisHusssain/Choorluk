@@ -1,4 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:delicious_stop/services/restaurant_api_service.dart';
+import 'package:delicious_stop/theme/choorluk_theme.dart';
 import 'package:flutter/material.dart';
 
 class SmartFoodImage extends StatelessWidget {
@@ -17,22 +19,20 @@ class SmartFoodImage extends StatelessWidget {
     this.borderRadius,
   });
 
-  static const Color warmCream = Color(0xFFF3EBDD);
-  static const Color primaryRed = Color(0xFFD81330);
-
   String _normalizedPath() {
     final trimmed = imagePathOrUrl.trim();
+    if (trimmed.isEmpty) return '';
     if (trimmed.startsWith('//')) {
-      return 'https:$trimmed';
+      return resolveMediaUrl('https:$trimmed') ?? 'https:$trimmed';
     }
-    return trimmed;
+    return resolveMediaUrl(trimmed) ?? trimmed;
   }
 
   Widget _buildPlaceholder({required bool showSpinner}) {
     return Container(
       width: width,
       height: height,
-      color: warmCream,
+      color: ChoorlukColors.lightSurfaceContainerLow,
       alignment: Alignment.center,
       child: showSpinner
           ? const SizedBox(
@@ -40,12 +40,12 @@ class SmartFoodImage extends StatelessWidget {
         height: 22,
         child: CircularProgressIndicator(
           strokeWidth: 2,
-          color: primaryRed,
+          color: ChoorlukColors.brandCrimson,
         ),
       )
           : const Icon(
         Icons.fastfood_rounded,
-        color: primaryRed,
+        color: ChoorlukColors.brandCrimson,
         size: 28,
       ),
     );
@@ -64,8 +64,8 @@ class SmartFoodImage extends StatelessWidget {
         width: width,
         height: height,
         fit: fit,
-        placeholder: (_, __) => _buildPlaceholder(showSpinner: true),
-        errorWidget: (_, __, ___) => _buildPlaceholder(showSpinner: false),
+        placeholder: (_, _) => _buildPlaceholder(showSpinner: true),
+        errorWidget: (_, _, _) => _buildPlaceholder(showSpinner: false),
       );
     } else {
       content = Image.asset(
@@ -73,7 +73,7 @@ class SmartFoodImage extends StatelessWidget {
         width: width,
         height: height,
         fit: fit,
-        errorBuilder: (_, __, ___) => _buildPlaceholder(showSpinner: false),
+        errorBuilder: (_, _, _) => _buildPlaceholder(showSpinner: false),
       );
     }
 

@@ -61,6 +61,10 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
     }
   }
 
+  void selectTab(int index) {
+    _onItemTapped(index);
+  }
+
   void openRestaurantMenu({
     String? restaurantSlug,
     String? restaurantName,
@@ -71,8 +75,10 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
     final cleanName = restaurantName?.trim() ?? '';
     if (cleanSlug.isNotEmpty || cleanName.isNotEmpty) {
       MenuApiService.setActiveRestaurant(
-        slug: cleanSlug.isNotEmpty ? cleanSlug : MenuApiService.activeRestaurantSlug,
-        name: cleanName.isNotEmpty ? cleanName : MenuApiService.activeRestaurantName,
+        slug:
+        cleanSlug.isNotEmpty ? cleanSlug : MenuApiService.activeRestaurantSlug,
+        name:
+        cleanName.isNotEmpty ? cleanName : MenuApiService.activeRestaurantName,
       );
     }
 
@@ -108,7 +114,9 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
       if (t.contains('4')) return 'assets/1785499848_Deal4.jpg';
     }
 
-    if (t.contains('tower')) return 'assets/1785404819_Tower_Burger_Chicken.jpg';
+    if (t.contains('tower')) {
+      return 'assets/1785404819_Tower_Burger_Chicken.jpg';
+    }
     if (t.contains('double zinger')) {
       return 'assets/1785404585_Double_Zinger_Chicken_Burger.jpg';
     }
@@ -122,26 +130,36 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
       return 'assets/1785404528_Crispy_Pattay_Chicken_Burger.jpg';
     }
 
-    if (t.contains('crown')) return 'assets/1785421732_Crown_Crust_Pizza.jpg';
+    if (t.contains('crown')) {
+      return 'assets/1785421732_Crown_Crust_Pizza.jpg';
+    }
     if (t.contains('tikka')) return 'assets/1785426988_Chicken_Tikka.jpg';
     if (t.contains('fajita')) return 'assets/1785426398_Fajita.jpg';
     if (t.contains('pepperoni')) return 'assets/1785424291_Peproni.jpg';
-    if (t.contains('cheese lover')) return 'assets/1785426044_Cheese_Lover.jpg';
+    if (t.contains('cheese lover')) {
+      return 'assets/1785426044_Cheese_Lover.jpg';
+    }
     if (t.contains('lasagna')) return 'assets/1785426733_Lasania.jpg';
     if (t.contains('calzone')) return 'assets/1785422220_Calzone.jpg';
     if (t.contains('pizza')) {
       return 'assets/1785421480_Delicious_Special_Pizza.jpg';
     }
 
-    if (t.contains('buffalo')) return 'assets/1785432646_Hot_Buffalo_Wings.jpg';
+    if (t.contains('buffalo')) {
+      return 'assets/1785432646_Hot_Buffalo_Wings.jpg';
+    }
     if (t.contains('honey')) return 'assets/1785432841_Honey_Wings.jpg';
     if (t.contains('bbq wing')) return 'assets/1785433140_BBQ_Wings.jpg';
     if (t.contains('wing')) return 'assets/1785430893_Wings_Chicken.jpg';
     if (t.contains('strip')) return 'assets/1785434341_Chicken_Strips.jpg';
-    if (t.contains('pizza fries')) return 'assets/1785437232_Pizza_Fries.jpg';
+    if (t.contains('pizza fries')) {
+      return 'assets/1785437232_Pizza_Fries.jpg';
+    }
     if (t.contains('mayo fries')) return 'assets/1785436875_Mayo.jpg';
     if (t.contains('fries')) return 'assets/1785436681_Plane.jpg';
-    if (t.contains('shawarma')) return 'assets/1785414007_Chicken_Shawarma.jpg';
+    if (t.contains('shawarma')) {
+      return 'assets/1785414007_Chicken_Shawarma.jpg';
+    }
     if (t.contains('paratha')) return 'assets/1785414026_Paratha_Roll.jpg';
     if (t.contains('wrap') || t.contains('roll')) {
       return 'assets/1785413974_Zinger_Wrap.jpg';
@@ -293,55 +311,63 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
     final totalItems = _cartItemCount;
     final bool showFloatingCart = totalItems > 0 && _selectedIndex != 2;
 
-    return Scaffold(
-      backgroundColor: bgCream,
-      extendBody: true,
-      body: IndexedStack(
-        index: _selectedIndex,
-        children: _screens,
-      ),
-      floatingActionButton: AnimatedScale(
-        scale: showFloatingCart ? 1.0 : 0.0,
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOutBack,
-        child: AnimatedSlide(
-          offset: showFloatingCart ? Offset.zero : const Offset(0, 0.5),
+    return PopScope(
+      canPop: _selectedIndex == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _selectedIndex != 0) {
+          _onItemTapped(0);
+        }
+      },
+      child: Scaffold(
+        backgroundColor: bgCream,
+        extendBody: true,
+        body: IndexedStack(
+          index: _selectedIndex,
+          children: _screens,
+        ),
+        floatingActionButton: AnimatedScale(
+          scale: showFloatingCart ? 1.0 : 0.0,
           duration: const Duration(milliseconds: 250),
-          curve: Curves.easeOut,
-          child: FloatingActionButton.extended(
-            onPressed: showFloatingCart ? () => _onItemTapped(2) : null,
-            backgroundColor: primaryRed,
-            foregroundColor: Colors.white,
-            elevation: 6,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(30),
-            ),
-            icon: Badge(
-              label: Text(
-                '$totalItems',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: primaryRed,
-                ),
+          curve: Curves.easeOutBack,
+          child: AnimatedSlide(
+            offset: showFloatingCart ? Offset.zero : const Offset(0, 0.5),
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOut,
+            child: FloatingActionButton.extended(
+              onPressed: showFloatingCart ? () => _onItemTapped(2) : null,
+              backgroundColor: primaryRed,
+              foregroundColor: Colors.white,
+              elevation: 6,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(30),
               ),
-              backgroundColor: Colors.white,
-              child: const Icon(Icons.shopping_bag_rounded),
-            ),
-            label: Text(
-              'View Cart • Rs ${_formatPrice(_cartTotalPrice)}',
-              style: const TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 13,
+              icon: Badge(
+                label: Text(
+                  '$totalItems',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: primaryRed,
+                  ),
+                ),
+                backgroundColor: Colors.white,
+                child: const Icon(Icons.shopping_bag_rounded),
+              ),
+              label: Text(
+                'View Cart • Rs ${_formatPrice(_cartTotalPrice)}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13,
+                ),
               ),
             ),
           ),
         ),
-      ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
-      bottomNavigationBar: _SmoothNotchedBottomBar(
-        currentIndex: _selectedIndex,
-        onTap: _onItemTapped,
-        cartBadgeCount: totalItems,
+        floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+        bottomNavigationBar: _SmoothNotchedBottomBar(
+          currentIndex: _selectedIndex,
+          onTap: _onItemTapped,
+          cartBadgeCount: totalItems,
+        ),
       ),
     );
   }
@@ -359,7 +385,8 @@ class _SmoothNotchedBottomBar extends StatefulWidget {
   });
 
   @override
-  State<_SmoothNotchedBottomBar> createState() => _SmoothNotchedBottomBarState();
+  State<_SmoothNotchedBottomBar> createState() =>
+      _SmoothNotchedBottomBarState();
 }
 
 class _SmoothNotchedBottomBarState extends State<_SmoothNotchedBottomBar>
@@ -509,8 +536,10 @@ class _SmoothNotchedBottomBarState extends State<_SmoothNotchedBottomBar>
                         final tab = _tabs[index];
                         final bool isSelected = index == widget.currentIndex;
                         final double proximity =
-                        (1.0 - (_currentPos - index).abs()).clamp(0.0, 1.0);
-                        final int badge = index == 2 ? widget.cartBadgeCount : 0;
+                        (1.0 - (_currentPos - index).abs())
+                            .clamp(0.0, 1.0);
+                        final int badge =
+                        index == 2 ? widget.cartBadgeCount : 0;
 
                         return Expanded(
                           child: GestureDetector(
