@@ -51,6 +51,7 @@ class MenuScreen extends StatefulWidget {
   final Map<MenuItem, int>? initialCart;
   final int initialCategoryIndex;
   final String? restaurantSlug;
+  final RestaurantSummary? restaurantSummary;
   final String? initialSearchQuery;
   final VoidCallback? onCartUpdated;
   final VoidCallback? onOpenHomeTab;
@@ -60,6 +61,7 @@ class MenuScreen extends StatefulWidget {
     this.initialCart,
     this.initialCategoryIndex = 0,
     this.restaurantSlug,
+    this.restaurantSummary,
     this.initialSearchQuery,
     this.onCartUpdated,
     this.onOpenHomeTab,
@@ -73,6 +75,7 @@ class _MenuScreenState extends State<MenuScreen>
     with SingleTickerProviderStateMixin {
   static const Color bgCream = Color(0xFFFAF8F5);
   static const Color darkCharcoal = Color(0xFF1C1815);
+  static const Color mutedText = Color(0xFF665D55);
   static const Color primaryRed = Color(0xFFD81330);
   static const Color borderStone = Color(0xFFE8E1D9);
 
@@ -82,6 +85,12 @@ class _MenuScreenState extends State<MenuScreen>
   bool _isRestaurantOpen = true;
   String? _errorMessage;
   late String _activeSlug;
+  late String _restaurantTitle;
+  late String _restaurantSubtitle;
+  String? _coverImage;
+  double? _ratingAvg;
+  int _ratingCount = 0;
+  int _deliveryFee = 0;
 
   late int _selectedCategoryIndex;
   String _searchQuery = '';
@@ -92,18 +101,48 @@ class _MenuScreenState extends State<MenuScreen>
 
   bool get _isGlobalSearching => _searchQuery.trim().isNotEmpty;
 
-  String _resolveSlugFromWidgetOrService() {
-    final fromWidget = widget.restaurantSlug?.trim() ?? '';
-    if (fromWidget.isNotEmpty) return fromWidget;
-    return MenuApiService.activeRestaurantSlug;
-  }
-
   @override
   void initState() {
     super.initState();
     _selectedCategoryIndex = widget.initialCategoryIndex;
     _cart = widget.initialCart ?? {};
-    _activeSlug = _resolveSlugFromWidgetOrService();
+    final summary = widget.restaurantSummary;
+    _activeSlug = widget.restaurantSlug?.trim().isNotEmpty == true
+        ? widget.restaurantSlug!.trim()
+        : (summary?.slug.isNotEmpty == true
+        ? summary!.slug
+        : MenuApiService.activeRestaurantSlug);
+    _restaurantTitle = summary?.name.trim().isNotEmpty == true
+        ? summary!.name.trim()
+        : (MenuApiService.activeRestaurantName.trim().isNotEmpty
+        ? MenuApiService.activeRestaurantName.trim()
+        : _activeSlug);
+    _restaurantSubtitle = summary?.city.trim().isNotEmpty == true
+        ? summary!.city.trim()
+        : MenuApiService.activeRestaurantCity;
+    _coverImage = summary?.cover ??
+        summary?.logo ??
+        MenuApiService.activeRestaurantCover;
+    _ratingAvg = summary?.rating.avg ?? MenuApiService.activeRestaurantRatingAvg;
+    _ratingCount =
+        summary?.rating.count ?? MenuApiService.activeRestaurantRatingCount;
+    _deliveryFee =
+        summary?.deliveryFee ?? MenuApiService.activeRestaurantDeliveryFee;
+    _isRestaurantOpen = summary?.isOpen ?? true;
+
+    if (_activeSlug.isNotEmpty) {
+      MenuApiService.setActiveRestaurant(
+        slug: _activeSlug,
+        name: _restaurantTitle,
+        city: _restaurantSubtitle,
+        isOpen: _isRestaurantOpen,
+        ratingAvg: _ratingAvg,
+        ratingCount: _ratingCount,
+        deliveryFee: _deliveryFee,
+        cover: _coverImage,
+      );
+    }
+
     _searchQuery = widget.initialSearchQuery?.trim() ?? '';
     _searchController = TextEditingController(text: _searchQuery);
     _skeletonController = AnimationController(
@@ -116,11 +155,29 @@ class _MenuScreenState extends State<MenuScreen>
   @override
   void didUpdateWidget(covariant MenuScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final nextSlug = _resolveSlugFromWidgetOrService();
-    if (nextSlug != _activeSlug) {
-      _activeSlug = nextSlug;
-      _selectedCategoryIndex = widget.initialCategoryIndex;
-      _loadLiveMenu(slug: _activeSlug, clearExisting: true);
+    final nextSlug = (widget.restaurantSlug?.trim().isNotEmpty == true)
+        ? widget.restaurantSlug!.trim()
+        : MenuApiService.activeRestaurantSlug;
+    final nextSearch = widget.initialSearchQuery?.trim() ?? '';
+    final slugChanged = nextSlug.isNotEmpty && nextSlug != _activeSlug;
+    final searchChanged = nextSearch != _searchQuery;
+    final categoryChanged =
+        widget.initialCategoryIndex != oldWidget.initialCategoryIndex;
+
+    if (slugChanged || searchChanged || categoryChanged) {
+      setState(() {
+        if (slugChanged) _activeSlug = nextSlug;
+        if (categoryChanged) {
+          _selectedCategoryIndex = widget.initialCategoryIndex;
+        }
+        if (searchChanged) {
+          _searchQuery = nextSearch;
+          _searchController.text = nextSearch;
+        }
+      });
+      if (slugChanged) {
+        _loadLiveMenu(slug: _activeSlug, clearExisting: true);
+      }
     }
   }
 
@@ -136,106 +193,13 @@ class _MenuScreenState extends State<MenuScreen>
     _searchDebounce?.cancel();
     _searchController.clear();
     if (_searchQuery.isNotEmpty) {
-      setState(() {
-        _searchQuery = '';
-      });
+      setState(() => _searchQuery = '');
     }
   }
 
   void _notifyCartChanged() {
     LocalCartStorage.saveCart(_cart);
     widget.onCartUpdated?.call();
-  }
-
-  String _resolveLocalAsset(String title, String category) {
-    final t = title.toLowerCase();
-    final c = category.toLowerCase();
-
-    if (c.contains('burger deal')) {
-      if (t.contains('1')) return 'assets/1785489624_Deal1.jpg';
-      if (t.contains('2')) return 'assets/1785489681_Deal2.jpg';
-      if (t.contains('3')) return 'assets/1785490077_Deal3.jpg';
-      if (t.contains('4')) return 'assets/1785490199_Deal4.jpg';
-      if (t.contains('5')) return 'assets/1785490254_Deal5.jpg';
-      if (t.contains('6')) return 'assets/1785490592_Deal6.jpg';
-      if (t.contains('7')) return 'assets/1785490953_Deal7.jpg';
-      if (t.contains('8')) return 'assets/1785490982_Deal8.jpg';
-    }
-
-    if (c.contains('pizza') && c.contains('deal')) {
-      if (t.contains('1')) return 'assets/1785499726_Deal1.jpg';
-      if (t.contains('2')) return 'assets/1785499771_Deal2.jpg';
-      if (t.contains('3')) return 'assets/1785499807_Deal3.jpg';
-      if (t.contains('4')) return 'assets/1785499848_Deal4.jpg';
-    }
-
-    if (t.contains('tower')) return 'assets/1785404819_Tower_Burger_Chicken.jpg';
-    if (t.contains('double zinger')) {
-      return 'assets/1785404585_Double_Zinger_Chicken_Burger.jpg';
-    }
-    if (t.contains('zinger')) {
-      return 'assets/1785404787_Zinger_with_Cheese_Chicken_Burger.jpg';
-    }
-    if (t.contains('double crispy')) {
-      return 'assets/1785404569_Double_Crispy_Patty_Chicken_Burger.jpg';
-    }
-    if (t.contains('burger')) {
-      return 'assets/1785404528_Crispy_Pattay_Chicken_Burger.jpg';
-    }
-
-    if (t.contains('crown')) return 'assets/1785421732_Crown_Crust_Pizza.jpg';
-    if (t.contains('tikka')) return 'assets/1785426988_Chicken_Tikka.jpg';
-    if (t.contains('fajita')) return 'assets/1785426398_Fajita.jpg';
-    if (t.contains('pepperoni')) return 'assets/1785424291_Peproni.jpg';
-    if (t.contains('cheese lover')) return 'assets/1785426044_Cheese_Lover.jpg';
-    if (t.contains('lasagna')) return 'assets/1785426733_Lasania.jpg';
-    if (t.contains('calzone')) return 'assets/1785422220_Calzone.jpg';
-    if (t.contains('pizza')) {
-      return 'assets/1785421480_Delicious_Special_Pizza.jpg';
-    }
-
-    if (t.contains('buffalo')) return 'assets/1785432646_Hot_Buffalo_Wings.jpg';
-    if (t.contains('honey')) return 'assets/1785432841_Honey_Wings.jpg';
-    if (t.contains('bbq wing')) return 'assets/1785433140_BBQ_Wings.jpg';
-    if (t.contains('wing')) return 'assets/1785430893_Wings_Chicken.jpg';
-    if (t.contains('strip')) return 'assets/1785434341_Chicken_Strips.jpg';
-    if (t.contains('pizza fries')) return 'assets/1785437232_Pizza_Fries.jpg';
-    if (t.contains('mayo fries')) return 'assets/1785436875_Mayo.jpg';
-    if (t.contains('fries')) return 'assets/1785436681_Plane.jpg';
-    if (t.contains('shawarma')) return 'assets/1785414007_Chicken_Shawarma.jpg';
-    if (t.contains('paratha')) return 'assets/1785414026_Paratha_Roll.jpg';
-    if (t.contains('wrap') || t.contains('roll')) {
-      return 'assets/1785413974_Zinger_Wrap.jpg';
-    }
-    if (t.contains('alfredo')) return 'assets/1785506335_Alfredo.jpg';
-    if (t.contains('pasta')) return 'assets/1785507623_Creamy.jpg';
-    if (t.contains('chow mein')) {
-      return 'assets/1785493538_Chicken_Chow_Main.jpg';
-    }
-    if (t.contains('fried rice')) return 'assets/1785493556_Fried_Rice.jpg';
-    if (t.contains('pulao')) return 'assets/1790438103_Kabuli1.jpg';
-    if (t.contains('platter')) return 'assets/1790440542_Regular_Platter.jpg';
-    if (t.contains('soup')) return 'assets/1785473034_Special.jpg';
-    if (t.contains('oreo')) return 'assets/1792513884_OreaShake.jpg';
-    if (t.contains('shake')) return 'assets/1792513961_BlueBerry.jpg';
-    if (t.contains('kahwa') || t.contains('green tea')) {
-      return 'assets/1788363377_01_Green_Tea_Delicious_Stop_4K.jpg';
-    }
-    if (t.contains('tea') || t.contains('chai')) {
-      return 'assets/1788363470_02_Doodh_Patti_Tea_Delicious_Stop_4K.jpg';
-    }
-    if (t.contains('ice cream')) {
-      return 'assets/1792871950_soft_ice_Cream_edited.jpg';
-    }
-    if (t.contains('pepsi')) return 'assets/1785598250_Pepsi_345ml.jpg';
-    if (t.contains('cola') || t.contains('coke')) {
-      return 'assets/1785602800_Cola_345ml.jpg';
-    }
-    if (t.contains('7up')) return 'assets/1785602976_7up_345ml.jpg';
-    if (t.contains('sprite')) return 'assets/1785606421_Sprite_345ml.jpg';
-    if (t.contains('sting')) return 'assets/1785607371_String_500ml.jpg';
-
-    return '';
   }
 
   Future<void> _loadLiveMenu({String? slug, bool clearExisting = false}) async {
@@ -257,10 +221,11 @@ class _MenuScreenState extends State<MenuScreen>
     try {
       final MenuResponseModel response = await MenuApiService.fetchMenu(
         slug: targetSlug,
-        allowAutoResolve: false,
+        allowAutoResolve: targetSlug.isEmpty,
       );
       final data = response.data;
-      final bool isOpen = data?.restaurant?.isOpen ?? false;
+      final rest = data?.restaurant;
+      final bool isOpen = rest?.isOpen ?? true;
 
       final rawCategories = (data?.categories ?? [])
           .where((cat) => cat.id != 15 && cat.name != 'Services')
@@ -268,12 +233,16 @@ class _MenuScreenState extends State<MenuScreen>
 
       final List<String> loadedCategories = [];
       final List<MenuItem> loadedItems = [];
+      bool hasPopularItems = false;
 
       for (final cat in rawCategories) {
         final String catName = cat.name ?? 'Menu';
         loadedCategories.add(catName);
 
         for (final apiItem in (cat.items ?? [])) {
+          final isPop = apiItem.popular ?? false;
+          if (isPop) hasPopularItems = true;
+
           final String desc = (apiItem.description ?? '').trim();
           final bool isDealItem = (apiItem.isDeal ?? false) ||
               catName.toLowerCase().contains('deal') ||
@@ -287,7 +256,6 @@ class _MenuScreenState extends State<MenuScreen>
               .toList()
               : const [];
 
-          final String? apiImage = apiItem.image?.trim();
           loadedItems.add(
             MenuItem(
               id: '${targetSlug}_${apiItem.id ?? 0}',
@@ -295,20 +263,44 @@ class _MenuScreenState extends State<MenuScreen>
               subtitle: desc.isNotEmpty ? desc : catName,
               price: apiItem.price ?? 0,
               category: catName,
-              imagePath: (apiImage != null && apiImage.isNotEmpty)
-                  ? apiImage
-                  : _resolveLocalAsset(apiItem.name ?? '', catName),
+              imagePath: apiItem.image?.trim() ?? '',
               ingredients: isDealItem ? const [] : parsedList,
               dealItems: isDealItem ? parsedList : const [],
               isDeal: isDealItem,
-              popular: apiItem.popular ?? false,
+              popular: isPop,
             ),
           );
         }
       }
 
-      if (!mounted || targetSlug != _activeSlug) return;
+      if (hasPopularItems && !loadedCategories.contains('Popular')) {
+        loadedCategories.insert(0, 'Popular');
+      }
+
+      if (!mounted) return;
       setState(() {
+        _activeSlug = rest?.slug?.trim().isNotEmpty == true
+            ? rest!.slug!.trim()
+            : targetSlug;
+        if (rest?.name?.trim().isNotEmpty == true) {
+          _restaurantTitle = rest!.name!.trim();
+        }
+        if (rest?.city?.trim().isNotEmpty == true) {
+          _restaurantSubtitle = rest!.city!.trim();
+        }
+        final fetchedCover = (rest?.cover?.trim().isNotEmpty == true)
+            ? rest!.cover!.trim()
+            : rest?.logo?.trim();
+        if (fetchedCover != null && fetchedCover.isNotEmpty) {
+          _coverImage = fetchedCover;
+        }
+        if (rest?.rating?.avg != null) {
+          _ratingAvg = rest!.rating!.avg;
+          _ratingCount = rest.rating?.count ?? _ratingCount;
+        }
+        if ((rest?.deliveryFee ?? 0) > 0) {
+          _deliveryFee = rest!.deliveryFee!;
+        }
         _isRestaurantOpen = isOpen;
         _categories = loadedCategories;
         _allItems = loadedItems;
@@ -318,7 +310,7 @@ class _MenuScreenState extends State<MenuScreen>
         _isLoading = false;
       });
     } catch (e) {
-      if (!mounted || targetSlug != _activeSlug) return;
+      if (!mounted) return;
       setState(() {
         _errorMessage = e.toString().replaceFirst('Exception: ', '');
         _isLoading = false;
@@ -327,6 +319,7 @@ class _MenuScreenState extends State<MenuScreen>
   }
 
   Future<void> _showReviewsSheet() async {
+    if (_activeSlug.isEmpty) return;
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -334,28 +327,23 @@ class _MenuScreenState extends State<MenuScreen>
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (sheetCtx) {
+      builder: (_) {
         return FutureBuilder<RestaurantReviewsResponse>(
           future: RestaurantApiService.fetchRestaurantReviews(slug: _activeSlug),
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
               return const SizedBox(
-                height: 240,
+                height: 220,
                 child: Center(
-                  child: CircularProgressIndicator(color: primaryRed),
-                ),
+                    child: CircularProgressIndicator(color: primaryRed)),
               );
             }
             if (snapshot.hasError || !snapshot.hasData) {
               return const Padding(
                 padding: EdgeInsets.all(24),
-                child: Text(
-                  'Unable to load reviews right now.',
-                  style: TextStyle(color: darkCharcoal),
-                ),
+                child: Text('Unable to load reviews right now.'),
               );
             }
-
             final data = snapshot.data!;
             return DraggableScrollableSheet(
               expand: false,
@@ -389,90 +377,44 @@ class _MenuScreenState extends State<MenuScreen>
                       ],
                     ),
                     const SizedBox(height: 14),
-                    ...data.stars.entries.map((entry) {
-                      final total = data.count > 0 ? data.count : 1;
-                      final ratio = (entry.value / total).clamp(0.0, 1.0);
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: Row(
+                    ...data.reviews.map(
+                          (rev) => Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            SizedBox(
-                              width: 36,
-                              child: Text(
-                                '${entry.key} ★',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              child: LinearProgressIndicator(
-                                value: ratio,
-                                color: primaryRed,
-                                backgroundColor: const Color(0xFFEDE8E0),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '${entry.value}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: Colors.grey.shade600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }),
-                    const Divider(height: 24),
-                    if (data.reviews.isEmpty)
-                      const Text(
-                        'No reviews yet.',
-                        style: TextStyle(color: Colors.grey),
-                      )
-                    else
-                      ...data.reviews.map(
-                            (rev) => Padding(
-                          padding: const EdgeInsets.only(bottom: 14),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisAlignment:
-                                MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(
-                                    rev.name,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      color: darkCharcoal,
-                                    ),
-                                  ),
-                                  Text(
-                                    '★ ${rev.rating}',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      color: primaryRed,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              if (rev.comment != null &&
-                                  rev.comment!.trim().isNotEmpty) ...[
-                                const SizedBox(height: 4),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
                                 Text(
-                                  rev.comment!.trim(),
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: Colors.grey.shade700,
+                                  rev.name,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: darkCharcoal,
+                                  ),
+                                ),
+                                Text(
+                                  '★ ${rev.rating}',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    color: primaryRed,
                                   ),
                                 ),
                               ],
+                            ),
+                            if (rev.comment != null &&
+                                rev.comment!.trim().isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                rev.comment!.trim(),
+                                style: const TextStyle(
+                                    fontSize: 13, color: mutedText),
+                              ),
                             ],
-                          ),
+                          ],
                         ),
                       ),
+                    ),
                   ],
                 );
               },
@@ -488,7 +430,6 @@ class _MenuScreenState extends State<MenuScreen>
 
   List<MenuItem> get _filteredItems {
     final query = _searchQuery.trim().toLowerCase();
-
     if (query.isNotEmpty) {
       return _allItems.where((item) {
         return item._lowerTitle.contains(query) ||
@@ -496,35 +437,25 @@ class _MenuScreenState extends State<MenuScreen>
             item._lowerCategory.contains(query);
       }).toList();
     }
-
     if (_categories.isEmpty) return [];
     final safeIndex = _selectedCategoryIndex.clamp(0, _categories.length - 1);
     final selectedCategory = _categories[safeIndex];
-
-    return _allItems
-        .where((item) => item.category == selectedCategory)
-        .toList();
+    if (selectedCategory.toLowerCase() == 'popular') {
+      return _allItems.where((item) => item.popular).toList();
+    }
+    return _allItems.where((item) => item.category == selectedCategory).toList();
   }
 
   String get _sectionHeading {
-    if (_isGlobalSearching) {
-      return 'All menu results';
-    }
+    if (_isGlobalSearching) return 'All menu results';
     if (_categories.isEmpty) return 'Menu';
-    return _categories[_selectedCategoryIndex.clamp(0, _categories.length - 1)];
-  }
-
-  String get _sectionSubtitle {
-    if (_isGlobalSearching) {
-      return 'Searching across all categories for "${_searchQuery.trim()}"';
-    }
-    return 'Choose your favourites to get started';
+    final cat =
+    _categories[_selectedCategoryIndex.clamp(0, _categories.length - 1)];
+    return cat.toLowerCase() == 'popular' ? 'Popular picks' : cat;
   }
 
   void _incrementItem(MenuItem item) {
-    setState(() {
-      _cart[item] = (_cart[item] ?? 0) + 1;
-    });
+    setState(() => _cart[item] = (_cart[item] ?? 0) + 1);
     _notifyCartChanged();
   }
 
@@ -543,9 +474,7 @@ class _MenuScreenState extends State<MenuScreen>
   Future<void> _openCartScreen() async {
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => CartScreen(cart: _cart),
-      ),
+      MaterialPageRoute(builder: (_) => CartScreen(cart: _cart)),
     );
     if (!mounted) return;
     setState(() {});
@@ -560,13 +489,12 @@ class _MenuScreenState extends State<MenuScreen>
   }) {
     return AnimatedBuilder(
       animation: _skeletonController,
-      builder: (context, child) {
+      builder: (context, _) {
         final color = Color.lerp(
           const Color(0xFFEDE8E0),
           const Color(0xFFE0D9CE),
           _skeletonController.value,
         )!;
-
         return Container(
           width: width,
           height: height,
@@ -581,82 +509,38 @@ class _MenuScreenState extends State<MenuScreen>
     );
   }
 
-  Widget _buildSkeletonCategories() {
-    const widths = [86.0, 104.0, 92.0, 110.0];
-    return SizedBox(
-      height: 40,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: widths.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 10),
-        itemBuilder: (context, index) => _buildSkeletonBox(
-          width: widths[index],
-          height: 40,
-          radius: 20,
+  Widget _buildSkeletonGrid() {
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: 4,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 12,
+        mainAxisSpacing: 12,
+        childAspectRatio: 0.72,
+      ),
+      itemBuilder: (_, _) => Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: borderStone),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: _buildSkeletonBox(
+                  width: double.infinity, height: double.infinity, radius: 12),
+            ),
+            const SizedBox(height: 10),
+            _buildSkeletonBox(width: 110, height: 14, radius: 6),
+            const SizedBox(height: 6),
+            _buildSkeletonBox(width: 65, height: 14, radius: 6),
+          ],
         ),
       ),
-    );
-  }
-
-  Widget _buildSkeletonGrid() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildSkeletonBox(width: 140, height: 20, radius: 8),
-        const SizedBox(height: 6),
-        _buildSkeletonBox(width: 210, height: 13, radius: 6),
-        const SizedBox(height: 14),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: 6,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            childAspectRatio: 0.72,
-          ),
-          itemBuilder: (context, index) {
-            return Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: borderStone),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: _buildSkeletonBox(
-                      width: double.infinity,
-                      height: double.infinity,
-                      radius: 12,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  _buildSkeletonBox(width: 115, height: 14, radius: 6),
-                  const SizedBox(height: 6),
-                  _buildSkeletonBox(width: 85, height: 11, radius: 6),
-                  const SizedBox(height: 10),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      _buildSkeletonBox(width: 58, height: 14, radius: 6),
-                      _buildSkeletonBox(
-                        width: 32,
-                        height: 32,
-                        shape: BoxShape.circle,
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
-      ],
     );
   }
 
@@ -665,6 +549,8 @@ class _MenuScreenState extends State<MenuScreen>
     final displayedItems = _filteredItems;
     final totalItems = _totalCartItems;
     final bool isSearching = _isGlobalSearching;
+    final hasCover = _coverImage != null && _coverImage!.startsWith('http');
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     return Scaffold(
       backgroundColor: bgCream,
@@ -674,238 +560,155 @@ class _MenuScreenState extends State<MenuScreen>
           onRefresh: () => _loadLiveMenu(slug: _activeSlug),
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(
-              10,
-              12,
-              10,
-              totalItems > 0 ? 100 : 20,
-            ),
+            padding: EdgeInsets.fromLTRB(12, 10, 12, 120 + bottomInset),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        _buildCircleButton(
-                          icon: Icons.home_outlined,
-                          iconColor: darkCharcoal,
-                          onTap: () {
-                            if (widget.onOpenHomeTab != null) {
-                              widget.onOpenHomeTab!();
-                            } else {
-                              Navigator.popUntil(
-                                context,
-                                    (route) => route.isFirst,
-                              );
-                            }
-                          },
-                        ),
-                        const SizedBox(width: 12),
-                        RichText(
-                          text: const TextSpan(
-                            text: 'CHOORLUK',
-                            style: TextStyle(
-                              color: darkCharcoal,
+                    _buildCircleButton(
+                      icon: Icons.arrow_back,
+                      onTap: () {
+                        if (Navigator.canPop(context)) {
+                          Navigator.pop(context);
+                        } else if (widget.onOpenHomeTab != null) {
+                          widget.onOpenHomeTab!();
+                        }
+                      },
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _restaurantTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w900,
-                              letterSpacing: 0.5,
-                            ),
-                            children: [
-                              TextSpan(
-                                text: '.',
-                                style: TextStyle(color: primaryRed),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    Row(
-                      children: [
-                        TextButton.icon(
-                          onPressed: _showReviewsSheet,
-                          icon: const Icon(
-                            Icons.star_rounded,
-                            color: primaryRed,
-                            size: 18,
-                          ),
-                          label: const Text(
-                            'Reviews',
-                            style: TextStyle(
                               color: darkCharcoal,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13,
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 4),
-                        Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            _buildCircleButton(
-                              icon: Icons.shopping_cart_outlined,
-                              iconColor: darkCharcoal,
-                              onTap: _openCartScreen,
+                          if (_restaurantSubtitle.isNotEmpty)
+                            Text(
+                              _restaurantSubtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: mutedText,
+                              ),
                             ),
-                            if (totalItems > 0)
-                              Positioned(
-                                top: -4,
-                                right: -2,
-                                child: IgnorePointer(
-                                  child: Container(
-                                    padding: const EdgeInsets.all(5),
-                                    decoration: const BoxDecoration(
-                                      color: primaryRed,
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: Text(
-                                      '$totalItems',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
+                        ],
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _showReviewsSheet,
+                      child: const Text(
+                        'Reviews',
+                        style: TextStyle(
+                          color: darkCharcoal,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ),
+                    Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        _buildCircleButton(
+                          icon: Icons.shopping_bag_outlined,
+                          onTap: _openCartScreen,
+                        ),
+                        if (totalItems > 0)
+                          Positioned(
+                            top: -4,
+                            right: -2,
+                            child: IgnorePointer(
+                              child: Container(
+                                padding: const EdgeInsets.all(5),
+                                decoration: const BoxDecoration(
+                                  color: primaryRed,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Text(
+                                  '$totalItems',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
                                   ),
                                 ),
                               ),
-                          ],
-                        ),
+                            ),
+                          ),
                       ],
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
-                Container(
-                  width: double.infinity,
-                  height: 135,
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: darkCharcoal,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'CHOORLUK',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 24,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        MenuApiService.activeRestaurantName,
-                        style: const TextStyle(
-                          color: Colors.white70,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
+                const SizedBox(height: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 128,
+                    child: hasCover
+                        ? Image.network(
+                      _coverImage!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => _defaultBannerBox(),
+                    )
+                        : _defaultBannerBox(),
                   ),
                 ),
-                if (!_isLoading &&
-                    _errorMessage == null &&
-                    !_isRestaurantOpen)
-                  Container(
-                    width: double.infinity,
-                    margin: const EdgeInsets.only(top: 12),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: primaryRed.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: primaryRed.withValues(alpha: 0.3),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: _isRestaurantOpen
+                            ? const Color(0xFFE7F6EC)
+                            : const Color(0xFFFCE9EB),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        _isRestaurantOpen ? 'Open' : 'Closed',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: _isRestaurantOpen
+                              ? const Color(0xFF157347)
+                              : primaryRed,
+                        ),
                       ),
                     ),
-                    child: const Row(
-                      children: [
-                        Icon(
-                          Icons.info_outline,
-                          color: primaryRed,
-                          size: 18,
+                    if (_ratingAvg != null)
+                      Text(
+                        '★ ${_ratingAvg!.toStringAsFixed(1)} ($_ratingCount)',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: darkCharcoal,
                         ),
-                        SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Restaurant is currently offline for app orders.',
-                            style: TextStyle(
-                              color: primaryRed,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
+                      ),
+                    if (_deliveryFee > 0)
+                      Text(
+                        'Delivery fee PKR $_deliveryFee',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: mutedText,
                         ),
-                      ],
-                    ),
-                  ),
-                const SizedBox(height: 16),
-                if (_isLoading)
-                  _buildSkeletonCategories()
-                else
-                  SizedBox(
-                    height: 40,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: _categories.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 10),
-                      itemBuilder: (context, index) {
-                        final isSelected =
-                            !isSearching && index == _selectedCategoryIndex;
-                        return GestureDetector(
-                          onTap: () {
-                            _searchDebounce?.cancel();
-                            setState(() {
-                              _selectedCategoryIndex = index;
-                              if (isSearching) {
-                                _searchController.clear();
-                                _searchQuery = '';
-                              }
-                            });
-                          },
-                          child: AnimatedOpacity(
-                            duration: const Duration(milliseconds: 180),
-                            opacity: isSearching ? 0.55 : 1.0,
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 200),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 18,
-                                vertical: 10,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isSelected ? darkCharcoal : Colors.white,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: isSelected
-                                      ? darkCharcoal
-                                      : borderStone,
-                                ),
-                              ),
-                              child: Text(
-                                _categories[index],
-                                style: TextStyle(
-                                  color:
-                                  isSelected ? Colors.white : darkCharcoal,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                const SizedBox(height: 16),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
                 Container(
                   decoration: BoxDecoration(
                     color: Colors.white,
@@ -932,54 +735,89 @@ class _MenuScreenState extends State<MenuScreen>
                       );
                     },
                     decoration: InputDecoration(
-                      hintText: 'Search full menu...',
-                      hintStyle: TextStyle(
-                        color: Colors.grey.shade500,
-                        fontSize: 14,
-                      ),
+                      hintText: 'Search this menu',
+                      hintStyle:
+                      const TextStyle(color: mutedText, fontSize: 13.5),
                       prefixIcon: Icon(
                         Icons.search,
-                        color: isSearching ? primaryRed : Colors.grey.shade500,
+                        color: isSearching ? primaryRed : mutedText,
                         size: 20,
                       ),
                       suffixIcon:
                       _searchController.text.isNotEmpty || isSearching
                           ? IconButton(
-                        tooltip: 'Clear search',
-                        icon: Icon(
-                          Icons.close,
-                          color: Colors.grey.shade600,
-                          size: 18,
-                        ),
+                        icon: const Icon(Icons.close,
+                            size: 18, color: mutedText),
                         onPressed: _clearSearch,
                       )
                           : null,
                       border: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                      contentPadding: const EdgeInsets.symmetric(vertical: 13),
                     ),
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 12),
+                if (!_isLoading && _categories.isNotEmpty)
+                  SizedBox(
+                    height: 38,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _categories.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (context, index) {
+                        final isSelected =
+                            !isSearching && index == _selectedCategoryIndex;
+                        return GestureDetector(
+                          onTap: () {
+                            _searchDebounce?.cancel();
+                            setState(() {
+                              _selectedCategoryIndex = index;
+                              if (isSearching) {
+                                _searchController.clear();
+                                _searchQuery = '';
+                              }
+                            });
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 9),
+                            decoration: BoxDecoration(
+                              color: isSelected ? darkCharcoal : Colors.white,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color:
+                                isSelected ? darkCharcoal : borderStone,
+                              ),
+                            ),
+                            child: Text(
+                              _categories[index],
+                              style: TextStyle(
+                                color:
+                                isSelected ? Colors.white : darkCharcoal,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                const SizedBox(height: 16),
                 if (_isLoading)
                   _buildSkeletonGrid()
                 else if (_errorMessage != null && _allItems.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 48),
-                    child: Center(
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 40),
                       child: Column(
                         children: [
-                          const Icon(
-                            Icons.wifi_off,
-                            size: 42,
-                            color: primaryRed,
-                          ),
-                          const SizedBox(height: 12),
                           Text(
                             _errorMessage!,
                             textAlign: TextAlign.center,
                             style: const TextStyle(color: darkCharcoal),
                           ),
-                          const SizedBox(height: 14),
+                          const SizedBox(height: 12),
                           ElevatedButton(
                             style: ElevatedButton.styleFrom(
                               backgroundColor: primaryRed,
@@ -1000,55 +838,18 @@ class _MenuScreenState extends State<MenuScreen>
                       _sectionHeading,
                       style: const TextStyle(
                         fontSize: 18,
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w800,
                         color: darkCharcoal,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _sectionSubtitle,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.grey.shade600,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
                     if (displayedItems.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 40),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 32),
                         child: Center(
-                          child: Column(
-                            children: [
-                              Icon(
-                                Icons.search_off,
-                                size: 40,
-                                color: Colors.grey.shade400,
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                isSearching
-                                    ? 'No items found for "${_searchQuery.trim()}"'
-                                    : 'No items available in this category.',
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: darkCharcoal,
-                                ),
-                              ),
-                              if (isSearching) ...[
-                                const SizedBox(height: 12),
-                                TextButton(
-                                  onPressed: _clearSearch,
-                                  child: const Text(
-                                    'Clear search',
-                                    style: TextStyle(
-                                      color: primaryRed,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
+                          child: Text(
+                            'No items available here right now.',
+                            style: TextStyle(color: mutedText),
                           ),
                         ),
                       )
@@ -1064,9 +865,8 @@ class _MenuScreenState extends State<MenuScreen>
                           mainAxisSpacing: 12,
                           childAspectRatio: 0.72,
                         ),
-                        itemBuilder: (context, index) {
-                          return _buildFoodCard(displayedItems[index]);
-                        },
+                        itemBuilder: (_, index) =>
+                            _buildFoodCard(displayedItems[index]),
                       ),
                   ],
               ],
@@ -1077,46 +877,55 @@ class _MenuScreenState extends State<MenuScreen>
     );
   }
 
-  Widget _buildCircleButton({
-    required IconData icon,
-    required Color iconColor,
-    required VoidCallback onTap,
-  }) {
+  Widget _defaultBannerBox() {
+    return Container(
+      color: darkCharcoal,
+      padding: const EdgeInsets.all(16),
+      alignment: Alignment.bottomLeft,
+      child: Text(
+        _restaurantTitle,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 20,
+          fontWeight: FontWeight.w900,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCircleButton(
+      {required IconData icon, required VoidCallback onTap}) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: 42,
-        height: 42,
+        width: 40,
+        height: 40,
         decoration: BoxDecoration(
           color: Colors.white,
           shape: BoxShape.circle,
           border: Border.all(color: borderStone),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
         ),
-        child: Icon(icon, color: iconColor, size: 20),
+        child: Icon(icon, color: darkCharcoal, size: 18),
       ),
     );
   }
 
   Widget _buildItemThumbnail(String imagePath) {
-    if (imagePath.startsWith('http://') || imagePath.startsWith('https://')) {
+    final trimmed = imagePath.trim();
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
       return Image.network(
-        imagePath,
+        trimmed,
         width: double.infinity,
         fit: BoxFit.cover,
         cacheWidth: 400,
         errorBuilder: (_, _, _) => _buildFallbackThumbnail(),
       );
     }
-    if (imagePath.isNotEmpty) {
+    if (trimmed.startsWith('assets/')) {
       return Image.asset(
-        imagePath,
+        trimmed,
         width: double.infinity,
         fit: BoxFit.cover,
         cacheWidth: 400,
@@ -1128,9 +937,9 @@ class _MenuScreenState extends State<MenuScreen>
 
   Widget _buildFallbackThumbnail() {
     return Container(
-      color: Colors.grey.shade200,
+      color: const Color(0xFFF3EFEA),
       child: const Center(
-        child: Icon(Icons.fastfood, color: primaryRed, size: 32),
+        child: Icon(Icons.fastfood, color: primaryRed, size: 28),
       ),
     );
   }
@@ -1143,9 +952,7 @@ class _MenuScreenState extends State<MenuScreen>
         final int? addedQty = await showItemDetailsSheet(context, item);
         if (!mounted) return;
         if (addedQty != null && addedQty > 0) {
-          setState(() {
-            _cart[item] = (_cart[item] ?? 0) + addedQty;
-          });
+          setState(() => _cart[item] = (_cart[item] ?? 0) + addedQty);
           _notifyCartChanged();
         }
       },
@@ -1155,82 +962,42 @@ class _MenuScreenState extends State<MenuScreen>
           color: Colors.white,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: borderStone),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: _buildItemThumbnail(item.imagePath),
-                    ),
-                  ),
-                  if (item.popular || item.isDeal)
-                    Positioned(
-                      top: 6,
-                      left: 6,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: item.isDeal ? primaryRed : darkCharcoal,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          item.isDeal ? 'Deal' : 'Popular',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: _buildItemThumbnail(item.imagePath),
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Text(
               item.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                fontSize: 13.5,
                 color: darkCharcoal,
               ),
             ),
-            const SizedBox(height: 2),
             Text(
               item.subtitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                color: Colors.grey.shade600,
-              ),
+              style: const TextStyle(fontSize: 11.5, color: mutedText),
             ),
             const SizedBox(height: 8),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'Rs ${item.price}',
+                  'PKR ${item.price}',
                   style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13.5,
                     color: darkCharcoal,
                   ),
                 ),
@@ -1238,22 +1005,19 @@ class _MenuScreenState extends State<MenuScreen>
                     ? GestureDetector(
                   onTap: () => _incrementItem(item),
                   child: Container(
-                    width: 32,
-                    height: 32,
+                    width: 30,
+                    height: 30,
                     decoration: const BoxDecoration(
                       color: primaryRed,
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(
-                      Icons.add,
-                      color: Colors.white,
-                      size: 18,
-                    ),
+                    child: const Icon(Icons.add,
+                        color: Colors.white, size: 17),
                   ),
                 )
                     : Container(
-                  height: 30,
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  height: 28,
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
                   decoration: BoxDecoration(
                     color: darkCharcoal,
                     borderRadius: BorderRadius.circular(20),
@@ -1264,22 +1028,19 @@ class _MenuScreenState extends State<MenuScreen>
                       GestureDetector(
                         onTap: () => _decrementItem(item),
                         child: Container(
-                          width: 24,
-                          height: 24,
+                          width: 22,
+                          height: 22,
                           decoration: const BoxDecoration(
                             color: Colors.white,
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(
-                            Icons.remove,
-                            size: 14,
-                            color: darkCharcoal,
-                          ),
+                          child: const Icon(Icons.remove,
+                              size: 13, color: darkCharcoal),
                         ),
                       ),
                       Padding(
                         padding:
-                        const EdgeInsets.symmetric(horizontal: 8),
+                        const EdgeInsets.symmetric(horizontal: 7),
                         child: Text(
                           '$quantity',
                           style: const TextStyle(
@@ -1292,17 +1053,14 @@ class _MenuScreenState extends State<MenuScreen>
                       GestureDetector(
                         onTap: () => _incrementItem(item),
                         child: Container(
-                          width: 24,
-                          height: 24,
+                          width: 22,
+                          height: 22,
                           decoration: const BoxDecoration(
                             color: Colors.white,
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(
-                            Icons.add,
-                            size: 14,
-                            color: darkCharcoal,
-                          ),
+                          child: const Icon(Icons.add,
+                              size: 13, color: darkCharcoal),
                         ),
                       ),
                     ],

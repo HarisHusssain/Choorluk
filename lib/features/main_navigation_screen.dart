@@ -32,6 +32,10 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
   final Map<MenuItem, int> _cart = {};
   SavedOrder? _sessionOrder;
 
+  String? _menuSlugOverride;
+  String? _menuSearchOverride;
+  int _menuCategoryIndex = 0;
+
   @override
   void initState() {
     super.initState();
@@ -57,6 +61,31 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
     }
   }
 
+  void openRestaurantMenu({
+    String? restaurantSlug,
+    String? restaurantName,
+    int categoryIndex = 0,
+    String? initialSearch,
+  }) {
+    final cleanSlug = restaurantSlug?.trim() ?? '';
+    final cleanName = restaurantName?.trim() ?? '';
+    if (cleanSlug.isNotEmpty || cleanName.isNotEmpty) {
+      MenuApiService.setActiveRestaurant(
+        slug: cleanSlug.isNotEmpty ? cleanSlug : MenuApiService.activeRestaurantSlug,
+        name: cleanName.isNotEmpty ? cleanName : MenuApiService.activeRestaurantName,
+      );
+    }
+
+    setState(() {
+      if (cleanSlug.isNotEmpty) {
+        _menuSlugOverride = cleanSlug;
+      }
+      _menuCategoryIndex = categoryIndex;
+      _menuSearchOverride = initialSearch;
+      _selectedIndex = 1;
+    });
+  }
+
   String _resolveLocalAsset(String title, String category) {
     final t = title.toLowerCase();
     final c = category.toLowerCase();
@@ -80,10 +109,18 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
     }
 
     if (t.contains('tower')) return 'assets/1785404819_Tower_Burger_Chicken.jpg';
-    if (t.contains('double zinger')) return 'assets/1785404585_Double_Zinger_Chicken_Burger.jpg';
-    if (t.contains('zinger')) return 'assets/1785404787_Zinger_with_Cheese_Chicken_Burger.jpg';
-    if (t.contains('double crispy')) return 'assets/1785404569_Double_Crispy_Patty_Chicken_Burger.jpg';
-    if (t.contains('burger')) return 'assets/1785404528_Crispy_Pattay_Chicken_Burger.jpg';
+    if (t.contains('double zinger')) {
+      return 'assets/1785404585_Double_Zinger_Chicken_Burger.jpg';
+    }
+    if (t.contains('zinger')) {
+      return 'assets/1785404787_Zinger_with_Cheese_Chicken_Burger.jpg';
+    }
+    if (t.contains('double crispy')) {
+      return 'assets/1785404569_Double_Crispy_Patty_Chicken_Burger.jpg';
+    }
+    if (t.contains('burger')) {
+      return 'assets/1785404528_Crispy_Pattay_Chicken_Burger.jpg';
+    }
 
     if (t.contains('crown')) return 'assets/1785421732_Crown_Crust_Pizza.jpg';
     if (t.contains('tikka')) return 'assets/1785426988_Chicken_Tikka.jpg';
@@ -92,7 +129,9 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
     if (t.contains('cheese lover')) return 'assets/1785426044_Cheese_Lover.jpg';
     if (t.contains('lasagna')) return 'assets/1785426733_Lasania.jpg';
     if (t.contains('calzone')) return 'assets/1785422220_Calzone.jpg';
-    if (t.contains('pizza')) return 'assets/1785421480_Delicious_Special_Pizza.jpg';
+    if (t.contains('pizza')) {
+      return 'assets/1785421480_Delicious_Special_Pizza.jpg';
+    }
 
     if (t.contains('buffalo')) return 'assets/1785432646_Hot_Buffalo_Wings.jpg';
     if (t.contains('honey')) return 'assets/1785432841_Honey_Wings.jpg';
@@ -104,21 +143,33 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
     if (t.contains('fries')) return 'assets/1785436681_Plane.jpg';
     if (t.contains('shawarma')) return 'assets/1785414007_Chicken_Shawarma.jpg';
     if (t.contains('paratha')) return 'assets/1785414026_Paratha_Roll.jpg';
-    if (t.contains('wrap') || t.contains('roll')) return 'assets/1785413974_Zinger_Wrap.jpg';
+    if (t.contains('wrap') || t.contains('roll')) {
+      return 'assets/1785413974_Zinger_Wrap.jpg';
+    }
     if (t.contains('alfredo')) return 'assets/1785506335_Alfredo.jpg';
     if (t.contains('pasta')) return 'assets/1785507623_Creamy.jpg';
-    if (t.contains('chow mein')) return 'assets/1785493538_Chicken_Chow_Main.jpg';
+    if (t.contains('chow mein')) {
+      return 'assets/1785493538_Chicken_Chow_Main.jpg';
+    }
     if (t.contains('fried rice')) return 'assets/1785493556_Fried_Rice.jpg';
     if (t.contains('pulao')) return 'assets/1790438103_Kabuli1.jpg';
     if (t.contains('platter')) return 'assets/1790440542_Regular_Platter.jpg';
     if (t.contains('soup')) return 'assets/1785473034_Special.jpg';
     if (t.contains('oreo')) return 'assets/1792513884_OreaShake.jpg';
     if (t.contains('shake')) return 'assets/1792513961_BlueBerry.jpg';
-    if (t.contains('kahwa') || t.contains('green tea')) return 'assets/1788363377_01_Green_Tea_Delicious_Stop_4K.jpg';
-    if (t.contains('tea') || t.contains('chai')) return 'assets/1788363470_02_Doodh_Patti_Tea_Delicious_Stop_4K.jpg';
-    if (t.contains('ice cream')) return 'assets/1792871950_soft_ice_Cream_edited.jpg';
+    if (t.contains('kahwa') || t.contains('green tea')) {
+      return 'assets/1788363377_01_Green_Tea_Delicious_Stop_4K.jpg';
+    }
+    if (t.contains('tea') || t.contains('chai')) {
+      return 'assets/1788363470_02_Doodh_Patti_Tea_Delicious_Stop_4K.jpg';
+    }
+    if (t.contains('ice cream')) {
+      return 'assets/1792871950_soft_ice_Cream_edited.jpg';
+    }
     if (t.contains('pepsi')) return 'assets/1785598250_Pepsi_345ml.jpg';
-    if (t.contains('cola') || t.contains('coke')) return 'assets/1785602800_Cola_345ml.jpg';
+    if (t.contains('cola') || t.contains('coke')) {
+      return 'assets/1785602800_Cola_345ml.jpg';
+    }
     if (t.contains('7up')) return 'assets/1785602976_7up_345ml.jpg';
     if (t.contains('sprite')) return 'assets/1785606421_Sprite_345ml.jpg';
     if (t.contains('sting')) return 'assets/1785607371_String_500ml.jpg';
@@ -173,8 +224,6 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
     });
   }
 
-  /// Call this when an order is placed in the current session so Tracking
-  /// displays the live session order without auto-loading old history.
   void setActiveSessionOrder(SavedOrder order) {
     if (!mounted) return;
     setState(() {
@@ -204,7 +253,9 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
     ),
     MenuScreen(
       initialCart: _cart,
-      initialCategoryIndex: 0,
+      initialCategoryIndex: _menuCategoryIndex,
+      restaurantSlug: _menuSlugOverride,
+      initialSearchQuery: _menuSearchOverride,
       onCartUpdated: _refreshCart,
       onOpenHomeTab: () => _onItemTapped(0),
     ),

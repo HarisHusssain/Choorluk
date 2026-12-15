@@ -31,6 +31,7 @@ class HeroBanner extends StatefulWidget {
     this.onOrderNow,
     this.height = 150,
   });
+
   @override
   State<HeroBanner> createState() => HeroBannerState();
 }
@@ -68,10 +69,19 @@ class HeroBannerState extends State<HeroBanner> {
     });
   }
 
+  @override
+  void dispose() {
+    _autoSlideTimer?.cancel();
+    _pageController.dispose();
+    super.dispose();
+  }
+
   bool _isValidRemoteUrl(String? url) {
     if (url == null) return false;
     final trimmed = url.trim();
-    if (!trimmed.startsWith('https://')) return false;
+    if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+      return false;
+    }
     if (trimmed.contains('localhost') || trimmed.contains('127.0.0.1')) {
       return false;
     }
@@ -183,13 +193,6 @@ class HeroBannerState extends State<HeroBanner> {
       color: Colors.black.withValues(alpha: 0.55),
       colorBlendMode: BlendMode.darken,
     );
-  }
-
-  @override
-  void dispose() {
-    _autoSlideTimer?.cancel();
-    _pageController.dispose();
-    super.dispose();
   }
 
   @override

@@ -1,8 +1,9 @@
 import 'dart:async';
 
-import 'package:delicious_stop/features/cart_screen.dart';
 import 'package:delicious_stop/features/hero_banner.dart';
+import 'package:delicious_stop/features/main_navigation_screen.dart';
 import 'package:delicious_stop/features/menu_screen.dart';
+import 'package:delicious_stop/features/restaurants_screen.dart';
 import 'package:delicious_stop/features/todays_deals.dart';
 import 'package:delicious_stop/services/local_cart_storage.dart';
 import 'package:delicious_stop/services/menu_api_services.dart';
@@ -55,21 +56,18 @@ class HomeScreenState extends State<HomeScreen> {
   List<RestaurantSummary> _restaurants = [];
   List<HomeSection> _homeSections = [];
   List<CitySummary> _cities = [];
-  String _locationLabel = 'University Town & Tehkal';
+  String _locationLabel = '';
   String? _activeCity;
   String _searchQuery = '';
 
   bool _isLoadingRestaurants = true;
   String? _restaurantsError;
-  String _selectedSlug = MenuApiService.activeRestaurantSlug;
 
   @override
   void initState() {
     super.initState();
     _cart = widget.cart ?? {};
-    _loadCities();
-    _loadRestaurants();
-    _loadHomeFeed();
+    _initDynamicFeed();
   }
 
   @override
@@ -78,8 +76,12 @@ class HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  /// Silently refreshes restaurant open/closed status, home feed, and banners
-  /// when returning to the Home tab without flashing a full-screen loader.
+  Future<void> _initDynamicFeed() async {
+    await _loadCities();
+    await _loadHomeFeed();
+    await _loadRestaurants();
+  }
+
   Future<void> refreshStatusSilently() async {
     await Future.wait([
       _loadRestaurants(silent: true),
@@ -94,7 +96,13 @@ class HomeScreenState extends State<HomeScreen> {
       final cities = await RestaurantApiService.fetchCities();
       if (!mounted) return;
       if (cities.isNotEmpty) {
-        setState(() => _cities = cities);
+        setState(() {
+          _cities = cities;
+          if (_locationLabel.isEmpty) {
+            _locationLabel = cities.first.name;
+            _activeCity ??= cities.first.name;
+          }
+        });
       }
     } catch (_) {}
   }
@@ -103,6 +111,7 @@ class HomeScreenState extends State<HomeScreen> {
     try {
       final feed = await RestaurantApiService.fetchHome(city: _activeCity);
       if (!mounted) return;
+
       final filteredSections = feed.sections
           .where(
             (s) =>
@@ -111,9 +120,14 @@ class HomeScreenState extends State<HomeScreen> {
       )
           .toList();
 
+      final apiCity = feed.city?.trim();
+
       setState(() {
-        if (feed.city != null && feed.city!.trim().isNotEmpty) {
-          _activeCity = feed.city!.trim();
+        if (apiCity != null && apiCity.isNotEmpty) {
+          _activeCity = apiCity;
+          if (_locationLabel.isEmpty) {
+            _locationLabel = apiCity;
+          }
         }
         _homeSections = filteredSections;
       });
@@ -165,15 +179,11 @@ class HomeScreenState extends State<HomeScreen> {
   }
 
   void _showLocationPickerSheet() {
-    const presets = [
-      'University Town & Tehkal',
-      'Hayatabad',
-      'Saddar & Cantt',
-    ];
-    final options = <String>[
-      ...presets,
-      ..._cities.map((c) => c.name).where((n) => n.trim().isNotEmpty),
-    ].toSet().toList();
+    final options = _cities
+        .map((c) => c.name.trim())
+        .where((n) => n.isNotEmpty)
+        .toSet()
+        .toList();
 
     showModalBottomSheet<void>(
       context: context,
@@ -198,43 +208,177 @@ class HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                ...options.map((area) {
-                  final selected = area == _locationLabel;
-                  return ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      Icons.location_on_outlined,
-                      color: selected ? primaryRed : mutedText,
+                if (options.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Text(
+                      'No areas available right now.',
+                      style: TextStyle(fontSize: 13, color: mutedText),
                     ),
-                    title: Text(
-                      area,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight:
-                        selected ? FontWeight.w700 : FontWeight.w500,
-                        color: darkCharcoal,
+                  )
+                else
+                  ...options.map((area) {
+                    final selected = area == _locationLabel;
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        Icons.location_on_outlined,
+                        color: selected ? primaryRed : mutedText,
                       ),
-                    ),
-                    trailing: selected
-                        ? const Icon(Icons.check_circle, color: primaryRed)
-                        : null,
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      setState(() {
-                        _locationLabel = area;
-                        _activeCity = area;
-                      });
-                      _loadRestaurants();
-                      _loadHomeFeed();
-                    },
-                  );
-                }),
+                      title: Text(
+                        area,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight:
+                          selected ? FontWeight.w700 : FontWeight.w500,
+                          color: darkCharcoal,
+                        ),
+                      ),
+                      trailing: selected
+                          ? const Icon(Icons.check_circle, color: primaryRed)
+                          : null,
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        setState(() {
+                          _locationLabel = area;
+                          _activeCity = area;
+                        });
+                        _loadRestaurants();
+                        _loadHomeFeed();
+                      },
+                    );
+                  }),
               ],
             ),
           ),
         );
       },
     );
+  }
+
+  RestaurantSummary? _findRestaurantBySlug(String? slug) {
+    final target = slug?.trim() ?? '';
+    if (target.isEmpty) return null;
+    for (final r in _restaurants) {
+      if (r.slug == target) return r;
+    }
+    for (final section in _homeSections) {
+      if (section.type != 'restaurants') continue;
+      for (final entry in section.items) {
+        if (entry is RestaurantSummary && entry.slug == target) {
+          return entry;
+        }
+      }
+    }
+    return null;
+  }
+
+  Future<void> _openRestaurantMenu({
+    String? restaurantSlug,
+    String? restaurantName,
+    RestaurantSummary? summary,
+    int categoryIndex = 0,
+    String? initialSearch,
+  }) async {
+    RestaurantSummary? resolvedSummary =
+        summary ?? _findRestaurantBySlug(restaurantSlug);
+
+    String slug = (restaurantSlug?.trim().isNotEmpty == true)
+        ? restaurantSlug!.trim()
+        : (resolvedSummary?.slug.trim().isNotEmpty == true
+        ? resolvedSummary!.slug.trim()
+        : MenuApiService.activeRestaurantSlug);
+
+    if (slug.isEmpty) {
+      slug = await MenuApiService.resolveAvailableRestaurantSlug(
+        city: _activeCity,
+      );
+      resolvedSummary ??= _findRestaurantBySlug(slug);
+    }
+
+    if (slug.isEmpty) return;
+
+    final name = (restaurantName?.trim().isNotEmpty == true)
+        ? restaurantName!.trim()
+        : (resolvedSummary?.name.trim().isNotEmpty == true
+        ? resolvedSummary!.name.trim()
+        : slug);
+
+    MenuApiService.setActiveRestaurant(
+      slug: slug,
+      name: name,
+      city: resolvedSummary?.city ?? _locationLabel,
+      isOpen: resolvedSummary?.isOpen ?? true,
+      ratingAvg: resolvedSummary?.rating.avg,
+      ratingCount: resolvedSummary?.rating.count ?? 0,
+      deliveryFee: resolvedSummary?.deliveryFee ?? 0,
+      cover: resolvedSummary?.cover ?? resolvedSummary?.logo,
+    );
+
+    if (!mounted) return;
+    final mainNav =
+    context.findAncestorStateOfType<MainNavigationScreenState>();
+    if (mainNav != null) {
+      mainNav.openRestaurantMenu(
+        restaurantSlug: slug,
+        restaurantName: name,
+        categoryIndex: categoryIndex,
+        initialSearch: initialSearch,
+      );
+      return;
+    }
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => MenuScreen(
+          initialCart: _cart,
+          initialCategoryIndex: categoryIndex,
+          restaurantSlug: slug,
+          restaurantSummary: resolvedSummary,
+          initialSearchQuery: initialSearch,
+          onCartUpdated: () {
+            if (!mounted) return;
+            setState(() {});
+            LocalCartStorage.saveCart(_cart);
+            widget.onCartUpdated?.call();
+          },
+          onOpenHomeTab: () {
+            Navigator.popUntil(context, (route) => route.isFirst);
+          },
+        ),
+      ),
+    );
+    if (!mounted) return;
+    setState(() {});
+    LocalCartStorage.saveCart(_cart);
+    widget.onCartUpdated?.call();
+  }
+
+  Future<void> _openRestaurantsScreen() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => RestaurantsScreen(
+          city: _activeCity,
+          initialRestaurants: _restaurants,
+          cart: _cart,
+          onCartUpdated: () {
+            if (!mounted) return;
+            setState(() {});
+            LocalCartStorage.saveCart(_cart);
+            widget.onCartUpdated?.call();
+          },
+          onOpenHomeTab: () {
+            Navigator.popUntil(context, (route) => route.isFirst);
+          },
+        ),
+      ),
+    );
+    if (!mounted) return;
+    setState(() {});
+    LocalCartStorage.saveCart(_cart);
+    widget.onCartUpdated?.call();
   }
 
   void _onSelectRestaurant(RestaurantSummary restaurant) {
@@ -250,15 +394,11 @@ class HomeScreenState extends State<HomeScreen> {
       return;
     }
 
-    setState(() {
-      _selectedSlug = restaurant.slug;
-      MenuApiService.activeRestaurantSlug = restaurant.slug;
-      MenuApiService.activeRestaurantName = restaurant.name;
-    });
-
-    _heroKey.currentState?.reload();
-    _dealsKey.currentState?.reload();
-    _openMenuScreen(restaurantSlug: restaurant.slug);
+    _openRestaurantMenu(
+      restaurantSlug: restaurant.slug,
+      restaurantName: restaurant.name,
+      summary: restaurant,
+    );
   }
 
   void _addToCart(MenuItem item) {
@@ -284,71 +424,12 @@ class HomeScreenState extends State<HomeScreen> {
     widget.onCartUpdated?.call();
   }
 
-  int get _totalItems => _cart.values.fold(0, (sum, qty) => sum + qty);
-
-  int get _cartSubtotal =>
-      _cart.entries.fold(0, (sum, e) => sum + (e.key.price * e.value));
-
   String _formatPkr(int amount) {
     final formatted = amount.toString().replaceAllMapped(
       RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
           (m) => '${m[1]},',
     );
     return 'PKR $formatted';
-  }
-
-  Future<void> _openMenuScreen({
-    int categoryIndex = 0,
-    String? restaurantSlug,
-    String? initialSearch,
-  }) async {
-    final targetSlug =
-    (restaurantSlug != null && restaurantSlug.trim().isNotEmpty)
-        ? restaurantSlug.trim()
-        : _selectedSlug;
-
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => MenuScreen(
-          initialCart: _cart,
-          initialCategoryIndex: categoryIndex,
-          restaurantSlug: targetSlug,
-          initialSearchQuery: initialSearch,
-          onCartUpdated: () {
-            if (!mounted) return;
-            setState(() {});
-            LocalCartStorage.saveCart(_cart);
-            widget.onCartUpdated?.call();
-          },
-          onOpenHomeTab: () {
-            Navigator.popUntil(context, (route) => route.isFirst);
-          },
-        ),
-      ),
-    );
-    if (!mounted) return;
-    setState(() {});
-    LocalCartStorage.saveCart(_cart);
-    widget.onCartUpdated?.call();
-  }
-
-  void _openCartScreen() {
-    if (widget.onOpenCartTab != null) {
-      widget.onOpenCartTab!();
-      return;
-    }
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => CartScreen(cart: _cart),
-      ),
-    ).then((_) {
-      if (!mounted) return;
-      setState(() {});
-      LocalCartStorage.saveCart(_cart);
-      widget.onCartUpdated?.call();
-    });
   }
 
   List<RestaurantSummary> get _filteredRestaurants {
@@ -363,7 +444,6 @@ class HomeScreenState extends State<HomeScreen> {
   List<DishItemCard> get _mostOrderedDishes {
     final q = _searchQuery.trim().toLowerCase();
     final List<DishItemCard> prioritized = [];
-    final List<DishItemCard> otherItems = [];
 
     for (final section in _homeSections) {
       if (section.type != 'items') continue;
@@ -372,6 +452,7 @@ class HomeScreenState extends State<HomeScreen> {
               section.title.toLowerCase().contains('most ordered') ||
               section.key.toLowerCase().contains('top_picks') ||
               section.key.toLowerCase().contains('most_popular');
+      if (!isMostOrderedSection) continue;
 
       for (final entry in section.items) {
         if (entry is! DishItemCard) continue;
@@ -382,49 +463,18 @@ class HomeScreenState extends State<HomeScreen> {
             restName.toLowerCase().contains(q);
         if (!matchesQuery) continue;
 
-        if (isMostOrderedSection) {
-          prioritized.add(entry);
-        } else {
-          otherItems.add(entry);
-        }
+        prioritized.add(entry);
       }
     }
 
-    final combined = prioritized.isNotEmpty ? prioritized : otherItems;
-    if (combined.isNotEmpty) {
-      return combined.take(4).toList();
-    }
-
-    if (q.isNotEmpty) {
-      return const [];
-    }
-
-    return const [
-      DishItemCard(
-        id: 2,
-        name: 'Burger Deal 2',
-        description: 'Zinger Burger + Crispy Wings',
-        price: 1000,
-        currency: 'PKR ',
-        image: 'assets/1785489681_Deal2.jpg',
-        isDeal: true,
-        popular: true,
-        isAvailable: true,
-        restaurant: {
-          'slug': 'hilton-restaurant',
-          'name': 'Hilton Restaurant',
-        },
-      ),
-    ];
+    return prioritized.take(4).toList();
   }
 
   @override
   Widget build(BuildContext context) {
-    final totalItems = _totalItems;
-    final cartTotalLabel =
-    totalItems > 0 ? _formatPkr(_cartSubtotal) : 'PKR 0';
     final nearRestaurants = _filteredRestaurants;
     final mostOrdered = _mostOrderedDishes;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
@@ -447,19 +497,36 @@ class HomeScreenState extends State<HomeScreen> {
                   onRefresh: refreshStatusSilently,
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      8,
+                      16,
+                      10 + bottomInset,
+                    ),
                     children: [
                       _buildSearchBar(),
                       const SizedBox(height: 12),
                       HeroBanner(
                         key: _heroKey,
                         height: 210,
-                        onOrderNow: _addToCart,
+                        onOrderNow: (item) {
+                          _addToCart(item);
+                          _openRestaurantMenu();
+                        },
                       ),
                       const SizedBox(height: 14),
                       _buildSectionHeading(
+                        'Restaurants near you',
+                        onSeeAll: _openRestaurantsScreen,
+                      ),
+                      const SizedBox(height: 8),
+                      _buildRestaurantsNearYou(nearRestaurants),
+                      const SizedBox(height: 14),
+                      _buildSectionHeading(
                         'Today’s deals',
-                        onSeeAll: () => _openMenuScreen(initialSearch: 'deal'),
+                        onSeeAll: () => _openRestaurantMenu(
+                          initialSearch: 'deal',
+                        ),
                       ),
                       const SizedBox(height: 8),
                       TodaysDealsGrid(
@@ -468,20 +535,15 @@ class HomeScreenState extends State<HomeScreen> {
                         onAddToCart: _addToCart,
                         onDecrementItem: _decrementFromCart,
                       ),
-                      const SizedBox(height: 14),
-                      _buildSectionHeading(
-                        'Restaurants near you',
-                        onSeeAll: () => _openMenuScreen(),
-                      ),
-                      const SizedBox(height: 8),
-                      _buildRestaurantsNearYou(nearRestaurants),
-                      const SizedBox(height: 14),
-                      _buildSectionHeading(
-                        'Most ordered',
-                        onSeeAll: () => _openMenuScreen(),
-                      ),
-                      const SizedBox(height: 8),
-                      ...mostOrdered.map(_buildMostOrderedRow),
+                      if (mostOrdered.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        _buildSectionHeading(
+                          'Most ordered',
+                          onSeeAll: () => _openRestaurantMenu(),
+                        ),
+                        const SizedBox(height: 8),
+                        ...mostOrdered.map(_buildMostOrderedRow),
+                      ],
                     ],
                   ),
                 ),
@@ -494,6 +556,9 @@ class HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildHeader() {
+    final locationDisplay =
+    _locationLabel.isNotEmpty ? _locationLabel : 'Select location';
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
       child: Row(
@@ -542,7 +607,7 @@ class HomeScreenState extends State<HomeScreen> {
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                _locationLabel,
+                                locationDisplay,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
@@ -592,7 +657,7 @@ class HomeScreenState extends State<HomeScreen> {
                 controller: _searchController,
                 onChanged: (val) => setState(() => _searchQuery = val),
                 onSubmitted: (val) =>
-                    _openMenuScreen(initialSearch: val.trim()),
+                    _openRestaurantMenu(initialSearch: val.trim()),
                 textInputAction: TextInputAction.search,
                 style: const TextStyle(
                   fontSize: 13,
@@ -623,9 +688,7 @@ class HomeScreenState extends State<HomeScreen> {
               ),
             IconButton(
               tooltip: 'Filters',
-              onPressed: () => _openMenuScreen(
-                initialSearch: _searchController.text.trim(),
-              ),
+              onPressed: _openRestaurantsScreen,
               icon: const Icon(Icons.tune, size: 16, color: mutedText),
             ),
           ],
@@ -723,7 +786,7 @@ class HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildRestaurantCard(RestaurantSummary r) {
-    final bool isSelected = r.slug == _selectedSlug;
+    final bool isSelected = r.slug == MenuApiService.activeRestaurantSlug;
     final String ratingText = r.rating.avg != null
         ? '${r.rating.avg!.toStringAsFixed(1)} (${r.rating.count})'
         : 'New';
@@ -845,9 +908,8 @@ class HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildMostOrderedRow(DishItemCard dish) {
-    final restSlug = dish.restaurant?['slug']?.toString() ?? _selectedSlug;
-    final restName =
-        dish.restaurant?['name']?.toString() ?? MenuApiService.activeRestaurantName;
+    final restSlug = dish.restaurant?['slug']?.toString().trim() ?? '';
+    final restName = dish.restaurant?['name']?.toString().trim() ?? '';
     final img = dish.image?.trim() ?? '';
 
     return Padding(
@@ -875,15 +937,10 @@ class HomeScreenState extends State<HomeScreen> {
                 popular: dish.popular,
               ),
             );
-            ScaffoldMessenger.of(context)
-              ..hideCurrentSnackBar()
-              ..showSnackBar(
-                SnackBar(
-                  backgroundColor: primaryRed,
-                  content: Text('Added ${dish.name} to cart'),
-                  duration: const Duration(seconds: 1),
-                ),
-              );
+            _openRestaurantMenu(
+              restaurantSlug: restSlug.isNotEmpty ? restSlug : null,
+              restaurantName: restName.isNotEmpty ? restName : null,
+            );
           },
           child: Padding(
             padding: const EdgeInsets.all(8),
@@ -912,17 +969,19 @@ class HomeScreenState extends State<HomeScreen> {
                           color: darkCharcoal,
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        restName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w500,
-                          color: mutedText,
+                      if (restName.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          restName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: mutedText,
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ),
@@ -975,19 +1034,4 @@ class HomeScreenState extends State<HomeScreen> {
       child: const Icon(Icons.fastfood_rounded, color: primaryRed, size: 20),
     );
   }
-
-
-
-
-
-
-
-
-
-
-
-
-
 }
-
-

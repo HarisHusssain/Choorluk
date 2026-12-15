@@ -11,8 +11,50 @@ class MenuApiService {
   static const String _cachePrefix = 'cached_menu_json_v1_';
   static const String _versionPrefix = 'cached_menu_version_v1_';
 
-  static String activeRestaurantSlug = 'hilton-restaurant';
-  static String activeRestaurantName = 'Hilton Restaurant';
+  static String activeRestaurantSlug = '';
+  static String activeRestaurantName = '';
+  static String activeRestaurantCity = '';
+  static bool activeRestaurantIsOpen = true;
+  static double? activeRestaurantRatingAvg;
+  static int activeRestaurantRatingCount = 0;
+  static int activeRestaurantDeliveryFee = 0;
+  static String? activeRestaurantCover;
+
+  static void setActiveRestaurant({
+    required String slug,
+    required String name,
+    String city = '',
+    bool isOpen = true,
+    double? ratingAvg,
+    int ratingCount = 0,
+    int deliveryFee = 0,
+    String? cover,
+  }) {
+    final cleanSlug = slug.trim();
+    final cleanName = name.trim();
+    if (cleanSlug.isNotEmpty) {
+      activeRestaurantSlug = cleanSlug;
+    }
+    if (cleanName.isNotEmpty) {
+      activeRestaurantName = cleanName;
+    }
+    if (city.trim().isNotEmpty) {
+      activeRestaurantCity = city.trim();
+    }
+    activeRestaurantIsOpen = isOpen;
+    if (ratingAvg != null) {
+      activeRestaurantRatingAvg = ratingAvg;
+    }
+    if (ratingCount > 0) {
+      activeRestaurantRatingCount = ratingCount;
+    }
+    if (deliveryFee > 0) {
+      activeRestaurantDeliveryFee = deliveryFee;
+    }
+    if (cover != null && cover.trim().isNotEmpty) {
+      activeRestaurantCover = cover.trim();
+    }
+  }
 
   static bool _isTruthyOpen(dynamic value) {
     if (value is bool) return value;
@@ -25,14 +67,12 @@ class MenuApiService {
   }
 
   static String _cacheKeyForSlug(String slug) {
-    final safeSlug =
-    slug.trim().isNotEmpty ? slug.trim() : activeRestaurantSlug;
+    final safeSlug = slug.trim().isNotEmpty ? slug.trim() : 'default';
     return '$_cachePrefix$safeSlug';
   }
 
   static String _versionKeyForSlug(String slug) {
-    final safeSlug =
-    slug.trim().isNotEmpty ? slug.trim() : activeRestaurantSlug;
+    final safeSlug = slug.trim().isNotEmpty ? slug.trim() : 'default';
     return '$_versionPrefix$safeSlug';
   }
 
@@ -41,12 +81,15 @@ class MenuApiService {
     return prefs.getString(_versionKeyForSlug(slug));
   }
 
-  /// Fetches all restaurants from GET /restaurants and picks the first open one.
-  /// Falls back to the first restaurant in the list if none are open, or to
-  /// [activeRestaurantSlug] if the request fails.
-  static Future<String> resolveAvailableRestaurantSlug() async {
+  static Future<String> resolveAvailableRestaurantSlug({String? city}) async {
     try {
-      final uri = Uri.parse('$baseUrl/restaurants');
+      final queryParams = <String, String>{};
+      if (city != null && city.trim().isNotEmpty) {
+        queryParams['city'] = city.trim();
+      }
+      final uri = Uri.parse('$baseUrl/restaurants').replace(
+        queryParameters: queryParams.isEmpty ? null : queryParams,
+      );
       final response = await http
           .get(uri, headers: {'Accept': 'application/json'})
           .timeout(_requestTimeout);
@@ -63,7 +106,6 @@ class MenuApiService {
                 : null;
 
             Map<String, dynamic>? selected = firstMap;
-
             for (final item in restaurants) {
               if (item is Map) {
                 final mapItem = Map<String, dynamic>.from(item);
@@ -74,15 +116,19 @@ class MenuApiService {
               }
             }
 
-            final slug = selected?['slug']?.toString().trim();
-            final name = selected?['name']?.toString().trim();
-            if (slug != null && slug.isNotEmpty) {
-              activeRestaurantSlug = slug;
-              if (name != null && name.isNotEmpty) {
-                activeRestaurantName = name;
-              }
-              debugPrint(
-                'ACTIVE RESTAURANT: $activeRestaurantName ($slug) | is_open:${selected?['is_open']}',
+            final slug = selected?['slug']?.toString().trim() ?? '';
+            final name = selected?['name']?.toString().trim() ?? '';
+            if (slug.isNotEmpty) {
+              final ratingMap = selected?['rating'] as Map?;
+              setActiveRestaurant(
+                slug: slug,
+                name: name.isNotEmpty ? name : slug,
+                city: selected?['city']?.toString() ?? '',
+                isOpen: _isTruthyOpen(selected?['is_open']),
+                ratingAvg: (ratingMap?['avg'] as num?)?.toDouble(),
+                ratingCount: (ratingMap?['count'] as num?)?.toInt() ?? 0,
+                deliveryFee: (selected?['delivery_fee'] as num?)?.toInt() ?? 0,
+                cover: (selected?['cover'] ?? selected?['logo'])?.toString(),
               );
               return slug;
             }
@@ -96,9 +142,6 @@ class MenuApiService {
     return activeRestaurantSlug;
   }
 
-  /// Fetches the menu strictly for [slug] when provided; otherwise uses
-  /// [activeRestaurantSlug] (or resolves an open restaurant only when
-  /// [allowAutoResolve] is true and no slug was specified).
   static Future<MenuResponseModel> fetchMenu({
     String? slug,
     bool allowAutoResolve = true,
@@ -111,8 +154,11 @@ class MenuApiService {
     explicitSlug.isNotEmpty ? explicitSlug : activeRestaurantSlug;
 
     try {
-      if (explicitSlug.isEmpty && allowAutoResolve) {
+      if (targetSlug.isEmpty && allowAutoResolve) {
         targetSlug = await resolveAvailableRestaurantSlug();
+      }
+      if (targetSlug.isEmpty) {
+        throw Exception('No restaurant selected.');
       }
 
       final uri = Uri.parse('$baseUrl/restaurants/$targetSlug/menu');
@@ -141,14 +187,27 @@ class MenuApiService {
           await prefs.setString(_versionKeyForSlug(targetSlug), currentVersion);
         }
 
-        final loadedName = menu.data?.restaurant?.name?.trim();
-        if (loadedName != null && loadedName.isNotEmpty) {
-          activeRestaurantName = loadedName;
-        }
-        activeRestaurantSlug = targetSlug;
+        final r = menu.data?.restaurant;
+        final loadedName = r?.name?.trim() ?? '';
+        setActiveRestaurant(
+          slug: targetSlug,
+          name: loadedName.isNotEmpty
+              ? loadedName
+              : (activeRestaurantName.isNotEmpty
+              ? activeRestaurantName
+              : targetSlug),
+          city: r?.city ?? '',
+          isOpen: r?.isOpen ?? true,
+          ratingAvg: r?.rating?.avg,
+          ratingCount: r?.rating?.count ?? 0,
+          deliveryFee: r?.deliveryFee ?? 0,
+          cover: (r?.cover?.trim().isNotEmpty == true)
+              ? r?.cover?.trim()
+              : r?.logo?.trim(),
+        );
 
         debugPrint(
-          'MENU LOADED: ${menu.data?.restaurant?.name} ($targetSlug) | Open: ${menu.data?.restaurant?.isOpen} | Version: $previousVersion -> $currentVersion | Categories: ${menu.data?.categories?.length}',
+          'MENU LOADED: $activeRestaurantName ($targetSlug) | Version: $previousVersion -> $currentVersion',
         );
         return menu;
       }
@@ -156,17 +215,19 @@ class MenuApiService {
       debugPrint('MENU FETCH ERROR ($targetSlug): $e');
     }
 
-    final cachedBody = prefs.getString(_cacheKeyForSlug(targetSlug));
-    if (cachedBody != null && cachedBody.trim().isNotEmpty) {
-      try {
-        final decoded = jsonDecode(cachedBody);
-        if (decoded is Map) {
-          return MenuResponseModel.fromJson(
-            Map<String, dynamic>.from(decoded),
-          );
+    if (targetSlug.isNotEmpty) {
+      final cachedBody = prefs.getString(_cacheKeyForSlug(targetSlug));
+      if (cachedBody != null && cachedBody.trim().isNotEmpty) {
+        try {
+          final decoded = jsonDecode(cachedBody);
+          if (decoded is Map) {
+            return MenuResponseModel.fromJson(
+              Map<String, dynamic>.from(decoded),
+            );
+          }
+        } catch (e) {
+          debugPrint('CACHE DECODE ERROR ($targetSlug): $e');
         }
-      } catch (e) {
-        debugPrint('CACHE DECODE ERROR ($targetSlug): $e');
       }
     }
 

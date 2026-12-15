@@ -99,7 +99,9 @@ class TodaysDealsGridState extends State<TodaysDealsGrid> {
   bool _isValidRemoteUrl(String? url) {
     if (url == null) return false;
     final trimmed = url.trim();
-    if (!trimmed.startsWith('https://')) return false;
+    if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+      return false;
+    }
     if (trimmed.contains('localhost') || trimmed.contains('127.0.0.1')) {
       return false;
     }
@@ -170,7 +172,7 @@ class TodaysDealsGridState extends State<TodaysDealsGrid> {
         }
         _isLoading = false;
       });
-      if (_pageController.hasClients) {
+      if (_pageController.hasClients && _deals.isNotEmpty) {
         _pageController.jumpToPage(0);
       }
     } catch (_) {
