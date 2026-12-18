@@ -1010,6 +1010,7 @@ class HomeScreenState extends State<HomeScreen> {
     }
 
     return GridView.builder(
+      padding: EdgeInsets.zero,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       itemCount: list.length,
