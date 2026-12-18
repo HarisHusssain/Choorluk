@@ -1001,7 +1001,7 @@ class HomeScreenState extends State<HomeScreen> {
           border: Border.all(color: ChoorlukColors.lightOutlineVariant),
         ),
         child: Text(
-          'No restaurants found for this filter.',
+          'No restaurants found.',
           style: ChoorlukTypography.bodySm(
             color: ChoorlukColors.lightOnSurfaceVariant,
           ),
@@ -1009,60 +1009,46 @@ class HomeScreenState extends State<HomeScreen> {
       );
     }
 
-    return SizedBox(
-      height: 136,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: list.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 10),
-        itemBuilder: (context, index) => _buildRestaurantCard(list[index]),
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: list.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        childAspectRatio: 0.92,
       ),
-    );
-  }
+      itemBuilder: (context, index) {
+        final restaurant = list[index];
+        final imageUrl = restaurant.cover ?? restaurant.logo ?? '';
+        final rating = restaurant.rating.avg;
+        final ratingCount = restaurant.rating.count;
 
-  Widget _buildRestaurantCard(RestaurantSummary r) {
-    final bool isSelected = r.slug == MenuApiService.activeRestaurantSlug;
-    final String ratingText = r.rating.avg != null
-        ? '${r.rating.avg!.toStringAsFixed(1)} (${r.rating.count})'
-        : 'New';
-    final String? imgUrl = (r.cover?.trim().isNotEmpty == true)
-        ? r.cover!.trim()
-        : (r.logo?.trim().isNotEmpty == true ? r.logo!.trim() : null);
-
-    return Opacity(
-      opacity: r.isOpen ? 1.0 : 0.65,
-      child: SizedBox(
-        width: 176,
-        child: Material(
+        return Material(
           color: ChoorlukColors.lightSurfaceContainerLowest,
           shape: RoundedRectangleBorder(
             borderRadius: ChoorlukRadius.cardBorderRadius,
-            side: BorderSide(
-              color: isSelected && r.isOpen
-                  ? ChoorlukColors.brandCrimson
-                  : ChoorlukColors.lightOutlineVariant,
-              width: isSelected && r.isOpen ? 1.5 : 1,
-            ),
+            side: const BorderSide(color: ChoorlukColors.lightOutlineVariant),
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: () => _onSelectRestaurant(r),
+            onTap: () => _onSelectRestaurant(restaurant),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(
-                  height: 76,
-                  width: double.infinity,
-                  child: (imgUrl != null && imgUrl.startsWith('http'))
-                      ? Image.network(
-                    imgUrl,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => _restaurantFallback(),
-                  )
-                      : _restaurantFallback(),
+                Expanded(
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: SmartFoodImage(
+                      imagePathOrUrl: imageUrl,
+                      fit: BoxFit.cover,
+                    ),
+
+                  ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1070,47 +1056,53 @@ class HomeScreenState extends State<HomeScreen> {
                         children: [
                           Expanded(
                             child: Text(
-                              r.name,
+                              restaurant.name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: ChoorlukTypography.titleMd(
+                              style: ChoorlukTypography.labelLg(
                                 color: ChoorlukColors.brandEspresso,
                               ),
                             ),
                           ),
-                          if (!r.isOpen)
-                            Container(
-                              margin: const EdgeInsets.only(left: 4),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 5,
-                                vertical: 1,
-                              ),
-                              decoration: BoxDecoration(
-                                color: ChoorlukColors.lightSurfaceContainerLow,
-                                borderRadius:
-                                ChoorlukRadius.badgeBorderRadius,
-                              ),
-                              child: Text(
-                                'Closed',
-                                style: ChoorlukTypography.labelSm(
-                                  color: ChoorlukColors.brandEspresso,
-                                ),
+                          const SizedBox(width: 4),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: restaurant.isOpen
+                                  ? const Color(0xFFEAF7EE)
+                                  : const Color(0xFFF3EFEA),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              restaurant.isOpen ? 'Open' : 'Closed',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: restaurant.isOpen
+                                    ? const Color(0xFF1F7A3E)
+                                    : ChoorlukColors.lightOnSurfaceVariant,
                               ),
                             ),
+                          ),
                         ],
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 4),
                       Row(
                         children: [
                           const Icon(
-                            Icons.star_border_rounded,
-                            size: 13.5,
+                            Icons.star_outline_rounded,
+                            size: 13,
                             color: ChoorlukColors.brandCrimson,
                           ),
                           const SizedBox(width: 3),
                           Expanded(
                             child: Text(
-                              ratingText,
+                              (rating != null && ratingCount > 0)
+                                  ? '${rating.toStringAsFixed(1)} ($ratingCount)'
+                                  : 'New',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: ChoorlukTypography.bodySm(
@@ -1126,10 +1118,12 @@ class HomeScreenState extends State<HomeScreen> {
               ],
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
+
+
 
   Widget _restaurantFallback() {
     return Container(

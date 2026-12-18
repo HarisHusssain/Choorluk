@@ -73,7 +73,6 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
   bool _isLocatingMe = false;
 
   // Search bar state
-  bool _isSearchExpanded = false;
   bool _isSearchingPlaces = false;
   List<_PlaceSearchResult> _searchResults = const [];
 
@@ -219,7 +218,6 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
 
   Future<void> _searchPlaces(String query) async {
     try {
-      // Biased toward Peshawar with Pakistan country filter
       final uri = Uri.parse(
         'https://nominatim.openstreetmap.org/search'
             '?format=jsonv2'
@@ -291,32 +289,13 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
   void _selectSearchResult(_PlaceSearchResult place) {
     _searchFocusNode.unfocus();
     setState(() {
+      _searchController.text = place.title;
       _searchResults = const [];
-      _isSearchExpanded = false;
       _selectedPosition = place.point;
       _matchedZone = _findMatchingZone(place.point);
     });
     _mapController.move(place.point, 16.0);
     _scheduleReverseGeocode(place.point, immediate: true);
-  }
-
-  void _toggleSearchBar() {
-    setState(() {
-      _isSearchExpanded = !_isSearchExpanded;
-      if (!_isSearchExpanded) {
-        _searchResults = const [];
-        _searchController.clear();
-        _searchFocusNode.unfocus();
-      }
-    });
-
-    if (_isSearchExpanded) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          _searchFocusNode.requestFocus();
-        }
-      });
-    }
   }
 
   Future<void> _locateMe() async {
@@ -331,7 +310,8 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
           ..hideCurrentSnackBar()
           ..showSnackBar(
             SnackBar(
-              content: const Text('Please turn on Location / GPS to locate you.'),
+              content:
+              const Text('Please turn on Location / GPS to locate you.'),
               action: SnackBarAction(
                 label: 'Settings',
                 onPressed: () => Geolocator.openLocationSettings(),
@@ -367,7 +347,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
         return;
       }
 
-      final position = await  Geolocator.getCurrentPosition(
+      final position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
         ),
@@ -389,7 +369,9 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          const SnackBar(content: Text('Could not fetch your current location.')),
+          const SnackBar(
+            content: Text('Could not fetch your current location.'),
+          ),
         );
     } finally {
       if (mounted) {
@@ -506,7 +488,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
             ),
           ),
 
-          // Top Back Button, Title / Expandable Search Bar & Search Suggestions
+          // Top Back Button, Always-Visible Search Bar & Suggestions
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -518,15 +500,17 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                       GestureDetector(
                         onTap: () => Navigator.pop(context),
                         child: Container(
-                          width: 42,
-                          height: 42,
+                          width: 46,
+                          height: 46,
                           decoration: BoxDecoration(
                             color: Colors.white,
                             shape: BoxShape.circle,
+                            border: Border.all(color: Colors.grey.shade300),
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.12),
+                                color: Colors.black.withValues(alpha: 0.08),
                                 blurRadius: 8,
+                                offset: const Offset(0, 2),
                               ),
                             ],
                           ),
@@ -539,147 +523,82 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 220),
-                          switchInCurve: Curves.easeOutCubic,
-                          switchOutCurve: Curves.easeInCubic,
-                          child: _isSearchExpanded
-                              ? Container(
-                            key: const ValueKey('search_input_box'),
-                            height: 44,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(22),
-                              boxShadow: [
-                                BoxShadow(
-                                  color:
-                                  Colors.black.withValues(alpha: 0.12),
-                                  blurRadius: 10,
-                                ),
-                              ],
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.search,
-                                  size: 19,
-                                  color: primaryRed,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: TextField(
-                                    controller: _searchController,
-                                    focusNode: _searchFocusNode,
-                                    textInputAction: TextInputAction.search,
-                                    onChanged: _onSearchQueryChanged,
-                                    onSubmitted: (val) {
-                                      if (val.trim().length >= 2) {
-                                        _searchPlaces(val.trim());
-                                      }
-                                    },
-                                    decoration: const InputDecoration(
-                                      hintText:
-                                      'Search area, street, or sector...',
-                                      hintStyle: TextStyle(
-                                        fontSize: 13,
-                                        color: Colors.grey,
-                                      ),
-                                      border: InputBorder.none,
-                                      isDense: true,
-                                      contentPadding: EdgeInsets.zero,
+                        child: Container(
+                          height: 48,
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: Colors.grey.shade300),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.08),
+                                blurRadius: 10,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.search,
+                                size: 20,
+                                color: Colors.grey.shade700,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: TextField(
+                                  controller: _searchController,
+                                  focusNode: _searchFocusNode,
+                                  textInputAction: TextInputAction.search,
+                                  onChanged: _onSearchQueryChanged,
+                                  onSubmitted: (val) {
+                                    if (val.trim().length >= 2) {
+                                      _searchPlaces(val.trim());
+                                    }
+                                  },
+                                  decoration: const InputDecoration(
+                                    hintText: 'Search for an address',
+                                    hintStyle: TextStyle(
+                                      fontSize: 14,
+                                      color: Colors.grey,
                                     ),
-                                    style: const TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: darkCharcoal,
-                                    ),
+                                    border: InputBorder.none,
+                                    isDense: true,
+                                    contentPadding: EdgeInsets.zero,
+                                  ),
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
+                                    color: darkCharcoal,
                                   ),
                                 ),
-                                if (_isSearchingPlaces)
-                                  const SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: primaryRed,
-                                    ),
-                                  )
-                                else
-                                  GestureDetector(
-                                    onTap: _toggleSearchBar,
-                                    child: const Icon(
-                                      Icons.close,
-                                      size: 18,
-                                      color: darkCharcoal,
-                                    ),
+                              ),
+                              if (_isSearchingPlaces)
+                                const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: primaryRed,
                                   ),
-                              ],
-                            ),
-                          )
-                              : Align(
-                            key: const ValueKey('title_and_search_row'),
-                            alignment: Alignment.centerLeft,
-                            child: Row(
-                              children: [
-                                Flexible(
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 10,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius:
-                                      BorderRadius.circular(20),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Colors.black
-                                              .withValues(alpha: 0.1),
-                                          blurRadius: 8,
-                                        ),
-                                      ],
-                                    ),
-                                    child: const Text(
-                                      'Pin your delivery location',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 13,
-                                        color: darkCharcoal,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
+                                )
+                              else if (_searchController.text.isNotEmpty)
                                 GestureDetector(
-                                  onTap: _toggleSearchBar,
-                                  child: Container(
-                                    width: 42,
-                                    height: 42,
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      shape: BoxShape.circle,
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Colors.black
-                                              .withValues(alpha: 0.12),
-                                          blurRadius: 8,
-                                        ),
-                                      ],
-                                    ),
-                                    child: const Icon(
-                                      Icons.search,
-                                      size: 20,
-                                      color: darkCharcoal,
-                                    ),
+                                  onTap: () {
+                                    _searchController.clear();
+                                    setState(() {
+                                      _searchResults = const [];
+                                    });
+                                    _searchFocusNode.unfocus();
+                                  },
+                                  child: Icon(
+                                    Icons.close,
+                                    size: 18,
+                                    color: Colors.grey.shade700,
                                   ),
                                 ),
-                              ],
-                            ),
+                            ],
                           ),
                         ),
                       ),
@@ -687,13 +606,13 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                   ),
 
                   // Search Suggestions Dropdown
-                  if (_isSearchExpanded && _searchResults.isNotEmpty)
+                  if (_searchResults.isNotEmpty)
                     Container(
-                      margin: const EdgeInsets.only(top: 8, left: 52),
+                      margin: const EdgeInsets.only(top: 8, left: 56),
                       constraints: const BoxConstraints(maxHeight: 240),
                       decoration: BoxDecoration(
                         color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(14),
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black.withValues(alpha: 0.14),
@@ -891,22 +810,17 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                         foregroundColor: Colors.white,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(24),
                         ),
                       ),
                       onPressed: isDeliverable && !_isResolvingAddress
-                          ? () {
-                        Navigator.pop(
-                          context,
-                          '$_resolvedAddress (${_matchedZone!.name})',
-                        );
-                      }
+                          ? () => Navigator.pop(context, _resolvedAddress)
                           : null,
                       child: const Text(
-                        'Confirm delivery location',
+                        'Confirm location',
                         style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
