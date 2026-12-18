@@ -282,7 +282,7 @@ class TodaysDealsGridState extends State<TodaysDealsGrid> {
                 child: Row(
                   children: [
                     Expanded(
-                      flex: 38,
+                      flex:28 ,
                       child: Container(
                         color: ChoorlukColors.brandBurgundy,
                         padding: const EdgeInsets.fromLTRB(14, 14, 4, 14),

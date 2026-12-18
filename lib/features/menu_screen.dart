@@ -1,12 +1,12 @@
 import 'dart:async';
 
+import 'package:delicious_stop/features/cart_screen.dart';
 import 'package:delicious_stop/features/details_screen.dart';
 import 'package:delicious_stop/features/menu_response_model.dart';
 import 'package:delicious_stop/services/local_cart_storage.dart';
 import 'package:delicious_stop/services/menu_api_services.dart';
 import 'package:delicious_stop/services/restaurant_api_service.dart';
 import 'package:flutter/material.dart';
-import 'cart_screen.dart';
 
 class MenuItem {
   final String id;
@@ -422,12 +422,30 @@ class _MenuScreenState extends State<MenuScreen>
     }
   }
 
+  String _initialFromName(String? rawName) {
+    final clean = (rawName ?? '').trim();
+    if (clean.isEmpty) return 'G';
+    return clean.characters.first.toUpperCase();
+  }
+
+  Color _avatarColorForName(String name) {
+    const palette = [
+      primaryRed,
+      darkCharcoal,
+      Color(0xFF8C2D19),
+      Color(0xFF3A5A40),
+      Color(0xFF2B4C7E),
+    ];
+    final hash = name.codeUnits.fold<int>(0, (acc, code) => acc + code);
+    return palette[hash % palette.length];
+  }
+
   Future<void> _showReviewsSheet() async {
     if (_activeSlug.isEmpty) return;
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: bgCream,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -437,88 +455,217 @@ class _MenuScreenState extends State<MenuScreen>
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
               return const SizedBox(
-                height: 220,
-                child:
-                Center(child: CircularProgressIndicator(color: primaryRed)),
+                height: 240,
+                child: Center(
+                  child: CircularProgressIndicator(color: primaryRed),
+                ),
               );
             }
             if (snapshot.hasError || !snapshot.hasData) {
               return const Padding(
                 padding: EdgeInsets.all(24),
-                child: Text('Unable to load reviews right now.'),
+                child: Text(
+                  'Unable to load reviews right now.',
+                  style: TextStyle(fontSize: 14, color: darkCharcoal),
+                ),
               );
             }
             final data = snapshot.data!;
             return DraggableScrollableSheet(
               expand: false,
-              initialChildSize: 0.65,
-              maxChildSize: 0.88,
+              initialChildSize: 0.72,
+              maxChildSize: 0.9,
               builder: (_, scrollController) {
                 return ListView(
                   controller: scrollController,
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Customer Reviews',
-                          style: TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w900,
-                            color: darkCharcoal,
-                          ),
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 14),
+                        decoration: BoxDecoration(
+                          color: borderStone,
+                          borderRadius: BorderRadius.circular(10),
                         ),
-                        if (data.rating != null)
-                          Text(
-                            '★ ${data.rating!.toStringAsFixed(1)} (${data.count})',
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                              color: primaryRed,
-                            ),
-                          ),
-                      ],
+                      ),
                     ),
-                    const SizedBox(height: 14),
-                    ...data.reviews.map(
-                          (rev) => Padding(
-                        padding: const EdgeInsets.only(bottom: 14),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: borderStone),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Customer Reviews',
+                                style: TextStyle(
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w900,
+                                  color: darkCharcoal,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                _restaurantTitle,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: mutedText,
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (data.rating != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: primaryRed.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                '★ ${data.rating!.toStringAsFixed(1)} (${data.count})',
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: primaryRed,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    if (data.reviews.isEmpty)
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 28,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: borderStone),
+                        ),
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            Image.asset(
+                              'assets/No Reviews Yet Tablet Illustration.png',
+                              height: 210,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) => const Icon(
+                                Icons.rate_review_outlined,
+                                size: 64,
+                                color: mutedText,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            const Text(
+                              'Be the first to order and share your feedback!',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                color: mutedText,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      ...data.reviews.map((rev) {
+                        final displayName = rev.name.trim().isNotEmpty
+                            ? rev.name.trim()
+                            : 'Guest';
+                        final initial = _initialFromName(displayName);
+                        final badgeColor = _avatarColorForName(displayName);
+                        final commentText = rev.comment?.trim() ?? '';
+
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: borderStone),
+                          ),
+                          child: ListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
+                            ),
+                            leading: CircleAvatar(
+                              radius: 22,
+                              backgroundColor: badgeColor,
+                              child: Text(
+                                initial,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            title: Row(
                               children: [
-                                Text(
-                                  rev.name,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: darkCharcoal,
+                                Expanded(
+                                  child: Text(
+                                    displayName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w800,
+                                      color: darkCharcoal,
+                                    ),
                                   ),
                                 ),
-                                Text(
-                                  '★ ${rev.rating}',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    color: primaryRed,
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFFF3F4),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    '★ ${rev.rating}',
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                      color: primaryRed,
+                                    ),
                                   ),
                                 ),
                               ],
                             ),
-                            if (rev.comment != null &&
-                                rev.comment!.trim().isNotEmpty) ...[
-                              const SizedBox(height: 4),
-                              Text(
-                                rev.comment!.trim(),
+                            subtitle: commentText.isNotEmpty
+                                ? Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(
+                                commentText,
                                 style: const TextStyle(
-                                    fontSize: 13, color: mutedText),
+                                  fontSize: 14,
+                                  height: 1.38,
+                                  color: darkCharcoal,
+                                ),
                               ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
+                            )
+                                : null,
+                          ),
+                        );
+                      }),
                   ],
                 );
               },
@@ -584,6 +731,35 @@ class _MenuScreenState extends State<MenuScreen>
     setState(() {});
     _notifyCartChanged();
   }
+  Future<void> _openItemDetails(MenuItem item) async {
+    final addedQty = await showItemDetailsSheet(context, item);
+    if (!mounted || addedQty == null || addedQty <= 0) return;
+
+    setState(() {
+      _cart[item] = (_cart[item] ?? 0) + addedQty;
+    });
+    _notifyCartChanged();
+  }
+
+
+  Widget _buildCircleButton({
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.white,
+      shape: const CircleBorder(side: BorderSide(color: borderStone)),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox(
+          width: 40,
+          height: 40,
+          child: Icon(icon, size: 18, color: darkCharcoal),
+        ),
+      ),
+    );
+  }
 
   Widget _buildSkeletonBox({
     required double height,
@@ -620,15 +796,15 @@ class _MenuScreenState extends State<MenuScreen>
       itemCount: 4,
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 12,
-        childAspectRatio: 0.72,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        childAspectRatio: 0.68,
       ),
       itemBuilder: (_, _) => Container(
-        padding: const EdgeInsets.all(10),
+        padding: const EdgeInsets.all(6),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(color: borderStone),
         ),
         child: Column(
@@ -636,12 +812,162 @@ class _MenuScreenState extends State<MenuScreen>
           children: [
             Expanded(
               child: _buildSkeletonBox(
-                  width: double.infinity, height: double.infinity, radius: 12),
+                width: double.infinity,
+                height: double.infinity,
+                radius: 10,
+              ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             _buildSkeletonBox(width: 110, height: 14, radius: 6),
             const SizedBox(height: 6),
             _buildSkeletonBox(width: 65, height: 14, radius: 6),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildItemCard(MenuItem item) {
+    final qty = _cart[item] ?? 0;
+    final hasImage = item.imagePath.startsWith('http://') ||
+        item.imagePath.startsWith('https://');
+
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: borderStone),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _openItemDetails(item),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: SizedBox(
+                width: double.infinity,
+                child: hasImage
+                    ? Image.network(
+                  item.imagePath,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => Container(
+                    color: const Color(0xFFF3EFEA),
+                    alignment: Alignment.center,
+                    child: const Icon(
+                      Icons.fastfood_outlined,
+                      color: mutedText,
+                    ),
+                  ),
+                )
+                    : Container(
+                  color: const Color(0xFFF3EFEA),
+                  alignment: Alignment.center,
+                  child: const Icon(
+                    Icons.fastfood_outlined,
+                    color: mutedText,
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: darkCharcoal,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Rs. ${item.price}',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: primaryRed,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  if (qty == 0)
+                    SizedBox(
+                      width: double.infinity,
+                      height: 32,
+                      child: OutlinedButton(
+                        onPressed: () => _incrementItem(item),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: darkCharcoal,
+                          side: const BorderSide(color: borderStone),
+                          padding: EdgeInsets.zero,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        child: const Text(
+                          'Add',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        InkWell(
+                          onTap: () => _decrementItem(item),
+                          child: Container(
+                            width: 28,
+                            height: 28,
+                            decoration: BoxDecoration(
+                              color: bgCream,
+                              borderRadius: BorderRadius.circular(7),
+                              border: Border.all(color: borderStone),
+                            ),
+                            child: const Icon(
+                              Icons.remove,
+                              size: 15,
+                              color: darkCharcoal,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '$qty',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: darkCharcoal,
+                          ),
+                        ),
+                        InkWell(
+                          onTap: () => _incrementItem(item),
+                          child: Container(
+                            width: 28,
+                            height: 28,
+                            decoration: BoxDecoration(
+                              color: primaryRed,
+                              borderRadius: BorderRadius.circular(7),
+                            ),
+                            child: const Icon(
+                              Icons.add,
+                              size: 15,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -653,10 +979,9 @@ class _MenuScreenState extends State<MenuScreen>
     final displayedItems = _filteredItems;
     final totalItems = _totalCartItems;
     final bool isSearching = _isGlobalSearching;
-    final resolvedCover = resolveMediaUrl(_coverImage);
-    final hasCover = resolvedCover != null &&
-        (resolvedCover.startsWith('http://') ||
-            resolvedCover.startsWith('https://'));
+    final hasCover = _coverImage != null &&
+        (_coverImage!.startsWith('http://') ||
+            _coverImage!.startsWith('https://'));
     final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     return Scaffold(
@@ -667,7 +992,7 @@ class _MenuScreenState extends State<MenuScreen>
           onRefresh: () => _loadLiveMenu(slug: _activeSlug),
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(12, 10, 12, 120 + bottomInset),
+            padding: EdgeInsets.fromLTRB(12, 10, 12, 24 + bottomInset),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -740,12 +1065,17 @@ class _MenuScreenState extends State<MenuScreen>
                                   color: primaryRed,
                                   shape: BoxShape.circle,
                                 ),
+                                constraints: const BoxConstraints(
+                                  minWidth: 18,
+                                  minHeight: 18,
+                                ),
                                 child: Text(
                                   '$totalItems',
+                                  textAlign: TextAlign.center,
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontSize: 10,
-                                    fontWeight: FontWeight.bold,
+                                    fontWeight: FontWeight.w800,
                                   ),
                                 ),
                               ),
@@ -755,106 +1085,117 @@ class _MenuScreenState extends State<MenuScreen>
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
-                  child: SizedBox(
+                if (!_isRestaurantOpen) ...[
+                  const SizedBox(height: 10),
+                  Container(
                     width: double.infinity,
-                    height: 128,
-                    child: hasCover
-                        ? Image.network(
-                      resolvedCover,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => _defaultBannerBox(),
-                    )
-                        : _defaultBannerBox(),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: _isRestaurantOpen
-                            ? const Color(0xFFE7F6EC)
-                            : const Color(0xFFFCE9EB),
-                        borderRadius: BorderRadius.circular(8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF3F4),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: primaryRed.withValues(alpha: 0.3),
                       ),
-                      child: Text(
-                        _isRestaurantOpen ? 'Open' : 'Closed',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: _isRestaurantOpen
-                              ? const Color(0xFF157347)
-                              : primaryRed,
+                    ),
+                    child: const Text(
+                      'This restaurant is currently closed for orders.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: primaryRed,
+                      ),
+                    ),
+                  ),
+                ],
+                if (hasCover) ...[
+                  const SizedBox(height: 12),
+                  Hero(
+                    tag: 'restaurant_hero_$_activeSlug',
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: SizedBox(
+                        height: 132,
+                        width: double.infinity,
+                        child: Image.network(
+                          _coverImage!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
                         ),
                       ),
                     ),
-                    if (_ratingAvg != null)
-                      Text(
-                        '★ ${_ratingAvg!.toStringAsFixed(1)} ($_ratingCount)',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: darkCharcoal,
+                  ),
+                ],
+                if (_ratingAvg != null || _deliveryFee > 0) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      if (_ratingAvg != null)
+                        Text(
+                          '★ ${_ratingAvg!.toStringAsFixed(1)} ($_ratingCount)',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: darkCharcoal,
+                          ),
                         ),
-                      ),
-                    if (_deliveryFee > 0)
-                      Text(
-                        'Delivery fee PKR $_deliveryFee',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: mutedText,
+                      if (_ratingAvg != null && _deliveryFee > 0)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 8),
+                          child: Text(
+                            '·',
+                            style: TextStyle(color: mutedText),
+                          ),
                         ),
-                      ),
-                  ],
-                ),
+                      if (_deliveryFee > 0)
+                        Text(
+                          'Delivery Rs. $_deliveryFee',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: mutedText,
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 12),
                 Container(
                   decoration: BoxDecoration(
                     color: Colors.white,
-                    borderRadius: BorderRadius.circular(25),
-                    border: Border.all(
-                      color: isSearching
-                          ? primaryRed.withValues(alpha: 0.45)
-                          : borderStone,
-                    ),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: borderStone),
                   ),
                   child: TextField(
                     controller: _searchController,
-                    enabled: !_isLoading,
-                    onChanged: (value) {
+                    onChanged: (val) {
                       _searchDebounce?.cancel();
                       _searchDebounce = Timer(
-                        const Duration(milliseconds: 200),
+                        const Duration(milliseconds: 150),
                             () {
                           if (!mounted) return;
-                          if (_searchQuery != value) {
-                            setState(() => _searchQuery = value);
-                          }
+                          setState(() => _searchQuery = val);
                         },
                       );
                     },
                     decoration: InputDecoration(
-                      hintText: 'Search this menu',
+                      hintText: 'Search menu items...',
                       hintStyle:
-                      const TextStyle(color: mutedText, fontSize: 13.5),
-                      prefixIcon: Icon(
+                      const TextStyle(fontSize: 13, color: mutedText),
+                      prefixIcon: const Icon(
                         Icons.search,
-                        color: isSearching ? primaryRed : mutedText,
-                        size: 20,
+                        size: 19,
+                        color: mutedText,
                       ),
-                      suffixIcon:
-                      _searchController.text.isNotEmpty || isSearching
+                      suffixIcon: _searchQuery.isNotEmpty
                           ? IconButton(
-                        icon: const Icon(Icons.close,
-                            size: 18, color: mutedText),
+                        icon: const Icon(
+                          Icons.close,
+                          size: 17,
+                          color: mutedText,
+                        ),
                         onPressed: _clearSearch,
                       )
                           : null,
@@ -863,76 +1204,71 @@ class _MenuScreenState extends State<MenuScreen>
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
-                if (!_isLoading && _categories.isNotEmpty)
+                if (!isSearching && _categories.isNotEmpty) ...[
+                  const SizedBox(height: 12),
                   SizedBox(
-                    height: 38,
+                    height: 36,
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       itemCount: _categories.length,
                       separatorBuilder: (_, _) => const SizedBox(width: 8),
                       itemBuilder: (context, index) {
-                        final isSelected =
-                            !isSearching && index == _selectedCategoryIndex;
-                        return GestureDetector(
-                          onTap: () {
-                            _searchDebounce?.cancel();
-                            setState(() {
-                              _selectedCategoryIndex = index;
-                              if (isSearching) {
-                                _searchController.clear();
-                                _searchQuery = '';
-                              }
-                            });
+                        final selected = index == _selectedCategoryIndex;
+                        return ChoiceChip(
+                          selected: selected,
+                          onSelected: (_) {
+                            setState(() => _selectedCategoryIndex = index);
                           },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 9),
-                            decoration: BoxDecoration(
-                              color: isSelected ? darkCharcoal : Colors.white,
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color:
-                                isSelected ? darkCharcoal : borderStone,
-                              ),
+                          label: Text(
+                            _categories[index],
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: selected ? Colors.white : darkCharcoal,
                             ),
-                            child: Text(
-                              _categories[index],
-                              style: TextStyle(
-                                color:
-                                isSelected ? Colors.white : darkCharcoal,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 12.5,
-                              ),
+                          ),
+                          selectedColor: darkCharcoal,
+                          backgroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(20),
+                            side: BorderSide(
+                              color: selected ? darkCharcoal : borderStone,
                             ),
                           ),
                         );
                       },
                     ),
                   ),
+                ],
                 const SizedBox(height: 16),
-                if (_isLoading)
+                Text(
+                  _sectionHeading,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w900,
+                    color: darkCharcoal,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (_isLoading && _allItems.isEmpty)
                   _buildSkeletonGrid()
                 else if (_errorMessage != null && _allItems.isEmpty)
                   Center(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 40),
+                      padding: const EdgeInsets.symmetric(vertical: 32),
                       child: Column(
                         children: [
                           Text(
                             _errorMessage!,
                             textAlign: TextAlign.center,
-                            style: const TextStyle(color: darkCharcoal),
+                            style: const TextStyle(color: primaryRed),
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 10),
                           ElevatedButton(
+                            onPressed: () => _loadLiveMenu(slug: _activeSlug),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: primaryRed,
                               foregroundColor: Colors.white,
-                            ),
-                            onPressed: () => _loadLiveMenu(
-                              slug: _activeSlug,
-                              clearExisting: true,
                             ),
                             child: const Text('Retry'),
                           ),
@@ -940,242 +1276,34 @@ class _MenuScreenState extends State<MenuScreen>
                       ),
                     ),
                   )
-                else ...[
-                    Text(
-                      _sectionHeading,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: darkCharcoal,
+                else if (displayedItems.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 32),
+                      child: Center(
+                        child: Text(
+                          'No items found.',
+                          style: TextStyle(color: mutedText),
+                        ),
                       ),
+                    )
+                  else
+                    GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: displayedItems.length,
+                      gridDelegate:
+                      const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 2,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
+                        childAspectRatio: 0.68,
+                      ),
+                      itemBuilder: (_, index) =>
+                          _buildItemCard(displayedItems[index]),
                     ),
-                    const SizedBox(height: 12),
-                    if (displayedItems.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 32),
-                        child: Center(
-                          child: Text(
-                            'No items available here right now.',
-                            style: TextStyle(color: mutedText),
-                          ),
-                        ),
-                      )
-                    else
-                      GridView.builder(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        itemCount: displayedItems.length,
-                        gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 12,
-                          childAspectRatio: 0.72,
-                        ),
-                        itemBuilder: (_, index) =>
-                            _buildFoodCard(displayedItems[index]),
-                      ),
-                  ],
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _defaultBannerBox() {
-    return Container(
-      color: darkCharcoal,
-      padding: const EdgeInsets.all(16),
-      alignment: Alignment.bottomLeft,
-      child: Text(
-        _restaurantTitle,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 20,
-          fontWeight: FontWeight.w900,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCircleButton(
-      {required IconData icon, required VoidCallback onTap}) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          shape: BoxShape.circle,
-          border: Border.all(color: borderStone),
-        ),
-        child: Icon(icon, color: darkCharcoal, size: 18),
-      ),
-    );
-  }
-
-  Widget _buildItemThumbnail(String imagePath) {
-    final trimmed = (resolveMediaUrl(imagePath) ?? imagePath).trim();
-    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-      return Image.network(
-        trimmed,
-        width: double.infinity,
-        fit: BoxFit.cover,
-        cacheWidth: 400,
-        errorBuilder: (_, _, _) => _buildFallbackThumbnail(),
-      );
-    }
-    if (trimmed.startsWith('assets/')) {
-      return Image.asset(
-        trimmed,
-        width: double.infinity,
-        fit: BoxFit.cover,
-        cacheWidth: 400,
-        errorBuilder: (_, _, _) => _buildFallbackThumbnail(),
-      );
-    }
-    return _buildFallbackThumbnail();
-  }
-
-  Widget _buildFallbackThumbnail() {
-    return Container(
-      color: const Color(0xFFF3EFEA),
-      child: const Center(
-        child: Icon(Icons.fastfood, color: primaryRed, size: 28),
-      ),
-    );
-  }
-
-  Widget _buildFoodCard(MenuItem item) {
-    final int quantity = _cart[item] ?? 0;
-
-    return GestureDetector(
-      onTap: () async {
-        final int? addedQty = await showItemDetailsSheet(context, item);
-        if (!mounted) return;
-        if (addedQty != null && addedQty > 0) {
-          setState(() => _cart[item] = (_cart[item] ?? 0) + addedQty);
-          _notifyCartChanged();
-        }
-      },
-      child: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: borderStone),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: _buildItemThumbnail(item.imagePath),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              item.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 13.5,
-                color: darkCharcoal,
-              ),
-            ),
-            Text(
-              item.subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 11.5, color: mutedText),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'PKR ${item.price}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13.5,
-                    color: darkCharcoal,
-                  ),
-                ),
-                quantity == 0
-                    ? GestureDetector(
-                  onTap: () => _incrementItem(item),
-                  child: Container(
-                    width: 30,
-                    height: 30,
-                    decoration: const BoxDecoration(
-                      color: primaryRed,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(Icons.add,
-                        color: Colors.white, size: 17),
-                  ),
-                )
-                    : Container(
-                  height: 28,
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                  decoration: BoxDecoration(
-                    color: darkCharcoal,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      GestureDetector(
-                        onTap: () => _decrementItem(item),
-                        child: Container(
-                          width: 22,
-                          height: 22,
-                          decoration: const BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(Icons.remove,
-                              size: 13, color: darkCharcoal),
-                        ),
-                      ),
-                      Padding(
-                        padding:
-                        const EdgeInsets.symmetric(horizontal: 7),
-                        child: Text(
-                          '$quantity',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                      GestureDetector(
-                        onTap: () => _incrementItem(item),
-                        child: Container(
-                          width: 22,
-                          height: 22,
-                          decoration: const BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(Icons.add,
-                              size: 13, color: darkCharcoal),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ],
         ),
       ),
     );

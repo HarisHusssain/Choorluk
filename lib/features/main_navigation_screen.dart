@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:delicious_stop/features/home_screen.dart';
+import 'package:delicious_stop/features/restaurants_screen.dart';
 import 'package:delicious_stop/features/menu_screen.dart';
 import 'package:delicious_stop/features/cart_screen.dart';
 import 'package:delicious_stop/features/order_tracking_screen.dart';
@@ -89,6 +90,23 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
       _menuCategoryIndex = categoryIndex;
       _menuSearchOverride = initialSearch;
       _selectedIndex = 1;
+    });
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => MenuScreen(
+            restaurantSlug: _menuSlugOverride,
+            initialCategoryIndex: _menuCategoryIndex,
+            initialSearchQuery: _menuSearchOverride,
+            initialCart: _cart,
+            onCartUpdated: _refreshCart,
+            onOpenHomeTab: () => _onItemTapped(0),
+          ),
+        ),
+      );
     });
   }
 
@@ -269,11 +287,8 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
       onOpenMenuTab: () => _onItemTapped(1),
       onOpenCartTab: () => _onItemTapped(2),
     ),
-    MenuScreen(
-      initialCart: _cart,
-      initialCategoryIndex: _menuCategoryIndex,
-      restaurantSlug: _menuSlugOverride,
-      initialSearchQuery: _menuSearchOverride,
+    RestaurantsScreen(
+      cart: _cart,
       onCartUpdated: _refreshCart,
       onOpenHomeTab: () => _onItemTapped(0),
     ),
@@ -402,9 +417,9 @@ class _SmoothNotchedBottomBarState extends State<_SmoothNotchedBottomBar>
     activeIcon: Icons.home_rounded,
     ),
     (
-    label: 'Menu',
-    icon: Icons.restaurant_menu_outlined,
-    activeIcon: Icons.restaurant_menu_rounded,
+    label: 'Restaurants',
+    icon: Icons.storefront_outlined,
+    activeIcon: Icons.storefront_rounded,
     ),
     (
     label: 'Cart',

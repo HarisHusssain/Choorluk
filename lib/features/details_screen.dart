@@ -51,7 +51,7 @@ class _ItemDetailsSheetState extends State<ItemDetailsSheet> {
       (detail['same_category'] as List<DishItemCard>? ?? const []);
       final combined = boughtTogether.isNotEmpty ? boughtTogether : sameCategory;
       if (combined.isNotEmpty) {
-        setState(() => _relatedDishes = combined.take(4).toList());
+        setState(() => _relatedDishes = combined.take(2).toList());
       }
     } catch (_) {}
   }
@@ -68,22 +68,32 @@ class _ItemDetailsSheetState extends State<ItemDetailsSheet> {
 
     final trimmed = (resolveMediaUrl(imagePath) ?? imagePath).trim();
     if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-      return Image.network(
-        trimmed,
+      return Container(
         height: 250,
         width: double.infinity,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => fallback(),
+        color: const Color(0xFF14110F),
+        child: Image.network(
+          trimmed,
+          height: 250,
+          width: double.infinity,
+          fit: BoxFit.contain,
+          errorBuilder: (_, _, _) => fallback(),
+        ),
       );
     }
 
     if (trimmed.isNotEmpty) {
-      return Image.asset(
-        trimmed,
+      return Container(
         height: 250,
         width: double.infinity,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => fallback(),
+        color: const Color(0xFF14110F),
+        child: Image.asset(
+          trimmed,
+          height: 250,
+          width: double.infinity,
+          fit: BoxFit.contain,
+          errorBuilder: (_, _, _) => fallback(),
+        ),
       );
     }
 
@@ -190,6 +200,7 @@ class _ItemDetailsSheetState extends State<ItemDetailsSheet> {
                         spacing: 8,
                         runSpacing: 6,
                         children: _relatedDishes
+                            .take(2)
                             .map(
                               (rel) => Chip(
                             backgroundColor: const Color(0xFFFAF8F5),

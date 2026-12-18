@@ -1,6 +1,7 @@
-
-import 'package:delicious_stop/features/home_screen.dart';
+import 'package:delicious_stop/features/main_navigation_screen.dart';
+import 'package:delicious_stop/features/welcome_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -11,7 +12,6 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
-
   late AnimationController _controller;
   late Animation<double> _scaleAnimation;
 
@@ -35,17 +35,30 @@ class _SplashScreenState extends State<SplashScreen>
     );
 
     _controller.forward();
+    _navigateAfterSplash();
+  }
 
-    Future.delayed(const Duration(seconds: 3), () {
-      if (!mounted) return;
+  Future<void> _navigateAfterSplash() async {
+    bool hasSeenWelcome = false;
 
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (context) => const HomeScreen(),
-        ),
-      );
-    });
+    try {
+      final prefs = SharedPreferencesAsync();
+      hasSeenWelcome = await prefs.getBool(WelcomeScreen.seenKey) ?? false;
+    } catch (_) {
+      hasSeenWelcome = false;
+    }
+
+    await Future.delayed(const Duration(seconds: 3));
+    if (!mounted) return;
+
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (_) => hasSeenWelcome
+            ? const MainNavigationScreen(initialIndex: 0)
+            : const WelcomeScreen(),
+      ),
+    );
   }
 
   @override

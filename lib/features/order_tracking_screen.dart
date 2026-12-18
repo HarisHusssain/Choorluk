@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:delicious_stop/features/main_navigation_screen.dart';
 import 'package:delicious_stop/services/local_orders_storage.dart';
+import 'package:delicious_stop/services/menu_api_services.dart';
 import 'package:delicious_stop/services/order_api_service.dart';
 import 'package:delicious_stop/theme/choorluk_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -20,6 +23,19 @@ class RestaurantReviewEntry {
     required this.comment,
     required this.badgeLabel,
   });
+
+  factory RestaurantReviewEntry.fromApiJson(Map<String, dynamic> json) {
+    final rawName = (json['name'] ?? '').toString().trim();
+    final source = (json['source'] ?? '').toString().trim().toLowerCase();
+    return RestaurantReviewEntry(
+      reviewerName: rawName.isEmpty
+          ? (source == 'pos_table' ? 'Dine-in guest' : 'Customer')
+          : rawName,
+      rating: ((json['rating'] as num?)?.toInt() ?? 0).clamp(0, 5),
+      comment: (json['comment'] ?? '').toString().trim(),
+      badgeLabel: source == 'pos_table' ? 'Dine-in review' : 'App order',
+    );
+  }
 }
 
 class OrderTrackingScreen extends StatefulWidget {
@@ -546,35 +562,20 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
         : 0;
     final hasRiderCoords =
         _tracking?.riderLat != null && _tracking?.riderLng != null;
-    final restaurantTitle = _tracking?.restaurantName ?? 'Hilton Restaurant';
+    final restaurantSlug = (_tracking?.restaurantSlug ??
+        MenuApiService.activeRestaurantSlug)
+        .trim();
+    final restaurantTitle = (_tracking?.restaurantName ??
+        (MenuApiService.activeRestaurantName.trim().isNotEmpty
+            ? MenuApiService.activeRestaurantName.trim()
+            : 'Restaurant'))
+        .trim();
     final modeUpper = _isDelivery ? 'DELIVERY' : 'PICKUP';
 
     if (isCompletedOrder) {
       return CompletedOrderReviewsScreen(
+        restaurantSlug: restaurantSlug,
         restaurantName: restaurantTitle,
-        averageRating: 4.1,
-        totalReviews: 17,
-        starCounts: const {
-          5: 10,
-          4: 2,
-          3: 2,
-          2: 2,
-          1: 1,
-        },
-        reviews: const [
-          RestaurantReviewEntry(
-            reviewerName: 'Sana I.',
-            rating: 5,
-            comment: 'Hot and on time.',
-            badgeLabel: 'App order',
-          ),
-          RestaurantReviewEntry(
-            reviewerName: 'Dine-in guest',
-            rating: 5,
-            comment: 'Great service and fresh food.',
-            badgeLabel: 'Dine-in review',
-          ),
-        ],
         onBack: () {
           if (Navigator.canPop(context)) {
             Navigator.pop(context);
@@ -1280,34 +1281,115 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
   }
 }
 
-class CompletedOrderReviewsScreen extends StatelessWidget {
+class CompletedOrderReviewsScreen extends StatefulWidget {
+  final String restaurantSlug;
   final String restaurantName;
-  final double averageRating;
-  final int totalReviews;
-  final Map<int, int> starCounts;
-  final List<RestaurantReviewEntry> reviews;
   final VoidCallback? onBack;
   final VoidCallback? onBackToMenu;
 
   const CompletedOrderReviewsScreen({
     super.key,
+    required this.restaurantSlug,
     required this.restaurantName,
-    required this.averageRating,
-    required this.totalReviews,
-    required this.starCounts,
-    required this.reviews,
     this.onBack,
     this.onBackToMenu,
   });
 
+  @override
+  State<CompletedOrderReviewsScreen> createState() =>
+      _CompletedOrderReviewsScreenState();
+}
+
+class _CompletedOrderReviewsScreenState
+    extends State<CompletedOrderReviewsScreen> {
   static const Color softRoseBg = Color(0xFFFDF1F2);
   static const Color barTrackBg = Color(0xFFF0ECE6);
 
+  bool _isLoading = true;
+  String? _error;
+  double _averageRating = 0.0;
+  int _totalReviews = 0;
+  Map<int, int> _starCounts = const {5: 0, 4: 0, 3: 0, 2: 0, 1: 0};
+  List<RestaurantReviewEntry> _reviews = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchApiReviews();
+  }
+
+  Future<void> _fetchApiReviews() async {
+    final slug = widget.restaurantSlug.trim();
+    if (slug.isEmpty) {
+      setState(() {
+        _isLoading = false;
+        _error = 'Restaurant slug not found.';
+      });
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final uri = Uri.parse(
+        'https://hub.choorluk.com/api/v1/restaurants/$slug/reviews?page=1',
+      );
+      final response = await http
+          .get(uri, headers: const {'Accept': 'application/json'})
+          .timeout(const Duration(seconds: 15));
+
+      if (!mounted) return;
+
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+        final summary = (decoded['summary'] as Map<String, dynamic>?) ?? {};
+        final starsJson = (summary['stars'] as Map<String, dynamic>?) ?? {};
+        final dataList = (decoded['data'] as List?) ?? const [];
+        final parsedReviews = dataList
+            .where((e) => e is Map)
+            .map((e) => RestaurantReviewEntry.fromApiJson(
+          Map<String, dynamic>.from(e as Map),
+        ))
+            .toList(growable: false);
+        final parsedStars = <int, int>{
+          5: (starsJson['5'] as num?)?.toInt() ?? 0,
+          4: (starsJson['4'] as num?)?.toInt() ?? 0,
+          3: (starsJson['3'] as num?)?.toInt() ?? 0,
+          2: (starsJson['2'] as num?)?.toInt() ?? 0,
+          1: (starsJson['1'] as num?)?.toInt() ?? 0,
+        };
+
+        setState(() {
+          _averageRating = (summary['rating'] as num?)?.toDouble() ?? 0.0;
+          _totalReviews =
+              (summary['count'] as num?)?.toInt() ?? parsedReviews.length;
+          _starCounts = parsedStars;
+          _reviews = parsedReviews;
+          _isLoading = false;
+        });
+      } else {
+        setState(() {
+          _error = 'Failed to load reviews (${response.statusCode}).';
+          _isLoading = false;
+        });
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Something went wrong, please try again.';
+        _isLoading = false;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final maxCount = starCounts.values.isEmpty
+    final maxCount = _starCounts.values.isEmpty
         ? 1
-        : starCounts.values.reduce((a, b) => a > b ? a : b).clamp(1, 1 << 30);
+        : _starCounts.values.reduce((a, b) => a > b ? a : b).clamp(1, 1 << 30);
 
     return Scaffold(
       backgroundColor: ChoorlukColors.brandAlabaster,
@@ -1328,7 +1410,7 @@ class CompletedOrderReviewsScreen extends StatelessWidget {
                     ),
                     child: InkWell(
                       customBorder: const CircleBorder(),
-                      onTap: onBack ?? () => Navigator.pop(context),
+                      onTap: widget.onBack ?? () => Navigator.pop(context),
                       child: const SizedBox(
                         width: 40,
                         height: 40,
@@ -1341,214 +1423,314 @@ class CompletedOrderReviewsScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Reviews',
-                        style: ChoorlukTypography.headlineSm(
-                          color: ChoorlukColors.brandEspresso,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Reviews',
+                          style: ChoorlukTypography.headlineSm(
+                            color: ChoorlukColors.brandEspresso,
+                          ),
                         ),
-                      ),
-                      Text(
-                        restaurantName,
-                        style: ChoorlukTypography.bodySm(
-                          color: ChoorlukColors.lightOnSurfaceVariant,
+                        Text(
+                          widget.restaurantName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: ChoorlukTypography.bodySm(
+                            color: ChoorlukColors.lightOnSurfaceVariant,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               ),
             ),
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      color: ChoorlukColors.lightSurfaceContainerLowest,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: ChoorlukColors.lightOutlineVariant,
+              child: _isLoading
+                  ? const Center(
+                child: CircularProgressIndicator(
+                  color: ChoorlukColors.brandCrimson,
+                ),
+              )
+                  : _error != null
+                  ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _error!,
+                        textAlign: TextAlign.center,
+                        style: ChoorlukTypography.bodyMd(
+                          color: ChoorlukColors.brandEspresso,
+                        ),
                       ),
-                    ),
-                    child: Column(
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Text(
-                              averageRating.toStringAsFixed(1),
-                              style: ChoorlukTypography.headlineLg(
-                                color: ChoorlukColors.brandEspresso,
+                      const SizedBox(height: 12),
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor:
+                          ChoorlukColors.brandCrimson,
+                          foregroundColor:
+                          ChoorlukColors.lightOnPrimary,
+                        ),
+                        onPressed: _fetchApiReviews,
+                        child: const Text('Retry'),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+                  : RefreshIndicator(
+                color: ChoorlukColors.brandCrimson,
+                onRefresh: _fetchApiReviews,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: ChoorlukColors
+                            .lightSurfaceContainerLowest,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: ChoorlukColors.lightOutlineVariant,
+                        ),
+                      ),
+                      child: Column(
+                        children: [
+                          Row(
+                            mainAxisAlignment:
+                            MainAxisAlignment.spaceBetween,
+                            crossAxisAlignment:
+                            CrossAxisAlignment.center,
+                            children: [
+                              Text(
+                                _totalReviews > 0
+                                    ? _averageRating.toStringAsFixed(1)
+                                    : '0.0',
+                                style: ChoorlukTypography.headlineLg(
+                                  color: ChoorlukColors.brandEspresso,
+                                ),
                               ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: softRoseBg,
+                                  borderRadius:
+                                  ChoorlukRadius.pillBorderRadius,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.star_rounded,
+                                      size: 14,
+                                      color:
+                                      ChoorlukColors.brandCrimson,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      '$_totalReviews reviews',
+                                      style: ChoorlukTypography.labelMd(
+                                        color: ChoorlukColors
+                                            .brandCrimson,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                              decoration: BoxDecoration(
-                                color: softRoseBg,
-                                borderRadius: ChoorlukRadius.pillBorderRadius,
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          ...List.generate(5, (idx) {
+                            final star = 5 - idx;
+                            final count = _starCounts[star] ?? 0;
+                            final ratio = count / maxCount;
+                            return Padding(
+                              padding: EdgeInsets.only(
+                                bottom: idx < 4 ? 10 : 0,
                               ),
                               child: Row(
-                                mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const Icon(
-                                    Icons.star_rounded,
-                                    size: 14,
-                                    color: ChoorlukColors.brandCrimson,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    '$totalReviews reviews',
-                                    style: ChoorlukTypography.labelMd(
-                                      color: ChoorlukColors.brandCrimson,
+                                  SizedBox(
+                                    width: 16,
+                                    child: Text(
+                                      '$star',
+                                      style: ChoorlukTypography.monoMd(
+                                        color: ChoorlukColors
+                                            .lightOnSurfaceVariant,
+                                      ),
                                     ),
                                   ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        ...List.generate(5, (idx) {
-                          final star = 5 - idx;
-                          final count = starCounts[star] ?? 0;
-                          final ratio = count / maxCount;
-                          return Padding(
-                            padding: EdgeInsets.only(bottom: idx < 4 ? 10 : 0),
-                            child: Row(
-                              children: [
-                                SizedBox(
-                                  width: 16,
-                                  child: Text(
-                                    '$star',
-                                    style: ChoorlukTypography.monoMd(
-                                      color: ChoorlukColors
-                                          .lightOnSurfaceVariant,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: ClipRRect(
-                                    borderRadius:
-                                    ChoorlukRadius.pillBorderRadius,
-                                    child: Container(
-                                      height: 7,
-                                      color: barTrackBg,
-                                      alignment: Alignment.centerLeft,
-                                      child: FractionallySizedBox(
-                                        widthFactor: ratio.clamp(0.0, 1.0),
-                                        child: Container(
-                                          height: 7,
-                                          decoration: BoxDecoration(
-                                            color: ChoorlukColors.brandCrimson,
-                                            borderRadius:
-                                            ChoorlukRadius.pillBorderRadius,
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: ClipRRect(
+                                      borderRadius: ChoorlukRadius
+                                          .pillBorderRadius,
+                                      child: Container(
+                                        height: 7,
+                                        color: barTrackBg,
+                                        alignment: Alignment.centerLeft,
+                                        child: FractionallySizedBox(
+                                          widthFactor:
+                                          ratio.clamp(0.0, 1.0),
+                                          child: Container(
+                                            height: 7,
+                                            decoration: BoxDecoration(
+                                              color: ChoorlukColors
+                                                  .brandCrimson,
+                                              borderRadius:
+                                              ChoorlukRadius
+                                                  .pillBorderRadius,
+                                            ),
                                           ),
                                         ),
                                       ),
                                     ),
                                   ),
-                                ),
-                                const SizedBox(width: 10),
-                                SizedBox(
-                                  width: 24,
-                                  child: Text(
-                                    '$count',
-                                    textAlign: TextAlign.right,
-                                    style: ChoorlukTypography.monoMd(
-                                      color: ChoorlukColors
-                                          .lightOnSurfaceVariant,
+                                  const SizedBox(width: 10),
+                                  SizedBox(
+                                    width: 24,
+                                    child: Text(
+                                      '$count',
+                                      textAlign: TextAlign.right,
+                                      style: ChoorlukTypography.monoMd(
+                                        color: ChoorlukColors
+                                            .lightOnSurfaceVariant,
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
-                            ),
-                          );
-                        }),
-                      ],
-                    ),
-                  ),
-                  ...reviews.map(
-                        (review) => Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: ChoorlukColors.lightSurfaceContainerLowest,
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: ChoorlukColors.lightOutlineVariant,
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  review.reviewerName,
-                                  style: ChoorlukTypography.titleMd(
-                                    color: ChoorlukColors.brandEspresso,
-                                  ),
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: ChoorlukColors
-                                        .lightSurfaceContainerLow,
-                                    borderRadius:
-                                    ChoorlukRadius.pillBorderRadius,
-                                  ),
-                                  child: Text(
-                                    review.badgeLabel,
-                                    style: ChoorlukTypography.labelSm(
-                                      color: ChoorlukColors
-                                          .lightOnSurfaceVariant,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Row(
-                              children: List.generate(5, (i) {
-                                final filled = i < review.rating;
-                                return Icon(
-                                  filled
-                                      ? Icons.star_rounded
-                                      : Icons.star_border_rounded,
-                                  size: 15,
-                                  color: filled
-                                      ? ChoorlukColors.brandCrimson
-                                      : ChoorlukColors.lightOnSurfaceVariant,
-                                );
-                              }),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              review.comment,
-                              style: ChoorlukTypography.bodyMd(
-                                color: ChoorlukColors.lightOnSurfaceVariant,
+                                ],
                               ),
-                            ),
-                          ],
-                        ),
+                            );
+                          }),
+                        ],
                       ),
                     ),
-                  ),
-                ],
+                    if (_reviews.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Container(
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                            color: ChoorlukColors
+                                .lightSurfaceContainerLowest,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color:
+                              ChoorlukColors.lightOutlineVariant,
+                            ),
+                          ),
+                          child: Text(
+                            'No reviews yet for ${widget.restaurantName}.',
+                            textAlign: TextAlign.center,
+                            style: ChoorlukTypography.bodyMd(
+                              color: ChoorlukColors
+                                  .lightOnSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      ..._reviews.map(
+                            (review) => Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: ChoorlukColors
+                                  .lightSurfaceContainerLowest,
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(
+                                color: ChoorlukColors
+                                    .lightOutlineVariant,
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment:
+                              CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  mainAxisAlignment:
+                                  MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        review.reviewerName,
+                                        maxLines: 1,
+                                        overflow:
+                                        TextOverflow.ellipsis,
+                                        style:
+                                        ChoorlukTypography.titleMd(
+                                          color: ChoorlukColors
+                                              .brandEspresso,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding:
+                                      const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: ChoorlukColors
+                                            .lightSurfaceContainerLow,
+                                        borderRadius: ChoorlukRadius
+                                            .pillBorderRadius,
+                                      ),
+                                      child: Text(
+                                        review.badgeLabel,
+                                        style:
+                                        ChoorlukTypography.labelSm(
+                                          color: ChoorlukColors
+                                              .lightOnSurfaceVariant,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                Row(
+                                  children: List.generate(5, (i) {
+                                    final filled = i < review.rating;
+                                    return Icon(
+                                      filled
+                                          ? Icons.star_rounded
+                                          : Icons.star_border_rounded,
+                                      size: 15,
+                                      color: filled
+                                          ? ChoorlukColors
+                                          .brandCrimson
+                                          : ChoorlukColors
+                                          .lightOnSurfaceVariant,
+                                    );
+                                  }),
+                                ),
+                                if (review.comment.isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    review.comment,
+                                    style: ChoorlukTypography.bodyMd(
+                                      color: ChoorlukColors
+                                          .lightOnSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
             Container(
@@ -1564,7 +1746,7 @@ class CompletedOrderReviewsScreen extends StatelessWidget {
                     elevation: 0,
                     shape: const StadiumBorder(),
                   ),
-                  onPressed: onBackToMenu,
+                  onPressed: widget.onBackToMenu,
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
