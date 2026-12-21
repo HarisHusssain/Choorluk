@@ -616,12 +616,7 @@ class HomeScreenState extends State<HomeScreen> {
                     children: [
                       _buildSearchBar(),
                       const SizedBox(height: 14),
-                      _buildSectionHeading(
-                        "Today's deals",
-                        onSeeAll: () => _openRestaurantMenu(
-                          initialSearch: 'deal',
-                        ),
-                      ),
+                      _buildSectionHeading("Today's deals"),
                       const SizedBox(height: ChoorlukSpacing.gutterSm),
                       TodaysDealsGrid(
                         key: _dealsKey,
@@ -631,7 +626,7 @@ class HomeScreenState extends State<HomeScreen> {
                       ),
                       const SizedBox(height: 14),
                       _buildSectionHeading(
-                        'Popular Restaurants ',
+                        'Popular Restaurants',
                         onSeeAll: popularSection != null
                             ? () => _onSeeAllSection(popularSection)
                             : _openRestaurantsScreen,
@@ -640,21 +635,7 @@ class HomeScreenState extends State<HomeScreen> {
                       _buildRestaurantsNearYou(nearRestaurants),
                       if (mostOrdered.isNotEmpty) ...[
                         const SizedBox(height: 14),
-                        _buildSectionHeading(
-                          'Most ordered',
-                          onSeeAll: () {
-                            final mostOrderedSection = _homeSections.firstWhere(
-                                  (s) =>
-                              s.type == 'items' &&
-                                  (s.key.contains('most_ordered') ||
-                                      s.title
-                                          .toLowerCase()
-                                          .contains('most ordered')),
-                              orElse: () => _homeSections.first,
-                            );
-                            _onSeeAllSection(mostOrderedSection);
-                          },
-                        ),
+                        _buildSectionHeading('Most ordered'),
                         const SizedBox(height: ChoorlukSpacing.gutterSm),
                         ...mostOrdered.map(_buildMostOrderedRow),
                       ],
@@ -817,7 +798,7 @@ class HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildSectionHeading(String title, {required VoidCallback onSeeAll}) {
+  Widget _buildSectionHeading(String title, {VoidCallback? onSeeAll}) {
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 36),
       child: Row(
@@ -830,21 +811,22 @@ class HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ),
-          TextButton(
-            onPressed: onSeeAll,
-            style: TextButton.styleFrom(
-              foregroundColor: ChoorlukColors.brandCrimson,
-              minimumSize: const Size(52, 34),
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            child: Text(
-              'See All',
-              style: ChoorlukTypography.labelLg(
-                color: ChoorlukColors.brandCrimson,
+          if (onSeeAll != null)
+            TextButton(
+              onPressed: onSeeAll,
+              style: TextButton.styleFrom(
+                foregroundColor: ChoorlukColors.brandCrimson,
+                minimumSize: const Size(52, 34),
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(
+                'See All',
+                style: ChoorlukTypography.labelLg(
+                  color: ChoorlukColors.brandCrimson,
+                ),
               ),
             ),
-          ),
         ],
       ),
     );

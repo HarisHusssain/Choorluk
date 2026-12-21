@@ -41,8 +41,9 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
   String _selectedOrderType = 'Pickup';
-  TimeOfDay? _dineInTime;
   bool _isPlacingOrder = false;
+  bool _isLoadingQuote = false;
+  String? _quoteError;
   String? _idempotencyKey;
   CartQuoteResponse? _liveCheckoutQuote;
 
@@ -52,38 +53,33 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
 
   bool get _isMultiRestaurant => widget.restaurantCount > 1;
 
-  String get _apiOrderType => switch (_selectedOrderType) {
-    'Delivery' => 'delivery',
-    'Dine-in' => 'dine_in',
-    _ => 'pickup',
-  };
+  String get _apiOrderType =>
+      _selectedOrderType == 'Delivery' ? 'delivery' : 'pickup';
+
+  String get _currency => _liveCheckoutQuote?.currency ?? 'PKR';
 
   int get _deliveryFee {
-    if (_isMultiRestaurant) {
-      return widget.deliveryFeeOverride ?? 0;
-    }
     if (_liveCheckoutQuote != null) return _liveCheckoutQuote!.deliveryFee;
-    return widget.deliveryFeeOverride ??
-        (_selectedOrderType == 'Delivery' ? 150 : 0);
+    return widget.deliveryFeeOverride ?? 0;
   }
 
-  int get _subtotal => _isMultiRestaurant
-      ? widget.subtotal
-      : (_liveCheckoutQuote?.subtotal ?? widget.subtotal);
+  int get _subtotal => _liveCheckoutQuote?.subtotal ?? widget.subtotal;
 
   int get _total {
-    if (_isMultiRestaurant) {
-      return _subtotal + _deliveryFee;
-    }
-    if (_liveCheckoutQuote != null && _liveCheckoutQuote!.total > 0) {
-      return _liveCheckoutQuote!.total;
-    }
+    if (_liveCheckoutQuote != null) return _liveCheckoutQuote!.total;
     if (_selectedOrderType != 'Delivery' &&
         widget.total != null &&
         widget.total! > 0) {
       return widget.total!;
     }
     return _subtotal + _deliveryFee;
+  }
+
+  bool get _canPlaceOrder {
+    if (_isPlacingOrder || _isLoadingQuote) return false;
+    if (_quoteError != null) return false;
+    if (_liveCheckoutQuote != null && !_liveCheckoutQuote!.ok) return false;
+    return true;
   }
 
   String get fullPhoneNumber => '+92${_phoneController.text.trim()}';
@@ -110,14 +106,27 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
 
   Future<void> _refreshCheckoutQuote() async {
     if (widget.items.isEmpty) return;
+    setState(() {
+      _isLoadingQuote = true;
+      _quoteError = null;
+    });
     try {
       final quote = await OrderApiService.quoteCheckout(
         type: _apiOrderType,
         items: widget.items,
       );
       if (!mounted) return;
-      setState(() => _liveCheckoutQuote = quote);
-    } catch (_) {}
+      setState(() {
+        _liveCheckoutQuote = quote;
+        _isLoadingQuote = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoadingQuote = false;
+        _quoteError = e.toString().replaceFirst('Exception: ', '');
+      });
+    }
   }
 
   String? _validatePakistanPhone(String? value) {
@@ -138,30 +147,8 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
     );
   }
 
-  String? _formattedDineInTime(BuildContext context) {
-    if (_dineInTime == null) return null;
-    return _dineInTime!.format(context);
-  }
-
   void _invalidateIdempotencyKey() {
     _idempotencyKey = null;
-  }
-
-  Future<void> _pickDineInTime() async {
-    final TimeOfDay initial = _dineInTime ??
-        TimeOfDay.fromDateTime(DateTime.now().add(const Duration(minutes: 30)));
-
-    final TimeOfDay? picked = await showTimePicker(
-      context: context,
-      initialTime: initial,
-      helpText: 'SELECT DINE-IN TIME',
-    );
-
-    if (!mounted || picked == null) return;
-    _invalidateIdempotencyKey();
-    setState(() {
-      _dineInTime = picked;
-    });
   }
 
   Future<void> _openLocationPicker() async {
@@ -199,27 +186,29 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
       return;
     }
 
+    if (_liveCheckoutQuote != null && !_liveCheckoutQuote!.ok) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              _liveCheckoutQuote!.errors.isNotEmpty
+                  ? _liveCheckoutQuote!.errors.first
+                  : 'Please fix cart issues before ordering.',
+            ),
+            backgroundColor: primaryRed,
+          ),
+        );
+      return;
+    }
+
     _idempotencyKey ??= const Uuid().v4();
 
     final String trimmedAddress = _addressController.text.trim();
-    final String? timeText = _formattedDineInTime(context);
-
-    final String locationDetail = switch (_selectedOrderType) {
-      'Delivery' => trimmedAddress,
-      'Dine-in' => timeText != null
-          ? 'CHOORLUK. Dine-in ($timeText), Peshawar'
-          : 'CHOORLUK. Dine-in, Peshawar',
-      _ => 'CHOORLUK. Counter Pickup, Peshawar',
-    };
-
-    final List<String> noteParts = [];
-    if (_selectedOrderType == 'Dine-in' && timeText != null) {
-      noteParts.add('Dine-in time: $timeText');
-    }
-    if (widget.specialInstructions.trim().isNotEmpty) {
-      noteParts.add(widget.specialInstructions.trim());
-    }
-    final String combinedNote = noteParts.join(' | ');
+    final String locationDetail = _selectedOrderType == 'Delivery'
+        ? trimmedAddress
+        : 'CHOORLUK. Counter Pickup, Peshawar';
+    final String combinedNote = widget.specialInstructions.trim();
 
     setState(() {
       _isPlacingOrder = true;
@@ -284,12 +273,18 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
       debugPrint('=== ORDER FAILED === $e');
       if (!mounted) return;
 
+      final errorText = e.toString().replaceFirst('Exception: ', '');
+      if (errorText.startsWith('422:')) {
+        // Re-check live availability/pricing after a validation error
+        _refreshCheckoutQuote();
+      }
+
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
             content: Text(
-              e.toString().replaceFirst('Exception: ', ''),
+              errorText.replaceFirst('422: ', ''),
               maxLines: 4,
               overflow: TextOverflow.ellipsis,
             ),
@@ -327,7 +322,7 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
     widget.itemCount == 1 ? '1 item' : '${widget.itemCount} items';
     final restaurantLabel =
     _isMultiRestaurant ? ' · ${widget.restaurantCount} restaurants' : '';
-    final dineInTimeLabel = _formattedDineInTime(context);
+    final quoteErrors = _liveCheckoutQuote?.errors ?? const <String>[];
 
     return Scaffold(
       backgroundColor: bgCream,
@@ -389,6 +384,28 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
                           fontWeight: FontWeight.w500,
                         ),
                       ),
+                      if (_isMultiRestaurant) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF3EBDD),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: const Color(0xFFDCC9AE),
+                            ),
+                          ),
+                          child: Text(
+                            'Arrives in ${widget.restaurantCount} deliveries. Pay cash to each rider separately.',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: Colors.grey.shade800,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
                       Divider(color: Colors.grey.shade200, height: 24),
                       Text(
                         'ORDER TYPE',
@@ -408,86 +425,16 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
                               icon: Icons.shopping_basket_outlined,
                             ),
                           ),
-                          const SizedBox(width: 10),
+                          const SizedBox(width: 12),
                           Expanded(
                             child: _buildOrderTypeCard(
                               label: 'Delivery',
                               icon: Icons.local_shipping_outlined,
                             ),
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _buildOrderTypeCard(
-                              label: 'Dine-in',
-                              icon: Icons.restaurant_outlined,
-                            ),
-                          ),
                         ],
                       ),
                       const SizedBox(height: 22),
-                      if (_selectedOrderType == 'Dine-in') ...[
-                        Text(
-                          'Dine-in arrival time (optional)',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.grey.shade700,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        InkWell(
-                          onTap: _pickDineInTime,
-                          borderRadius: BorderRadius.circular(14),
-                          child: Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 14,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: Colors.grey.shade200),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.schedule,
-                                      size: 20,
-                                      color: primaryRed,
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Text(
-                                      dineInTimeLabel ?? 'Select arrival time',
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: dineInTimeLabel != null
-                                            ? FontWeight.w700
-                                            : FontWeight.w500,
-                                        color: dineInTimeLabel != null
-                                            ? darkCharcoal
-                                            : Colors.grey.shade600,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const Text(
-                                  'Choose',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.bold,
-                                    color: primaryRed,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 22),
-                      ],
                       if (_selectedOrderType == 'Delivery') ...[
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -573,6 +520,81 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
                       const SizedBox(height: 10),
                       _buildPakistanPhoneField(),
                       const SizedBox(height: 24),
+                      if (_quoteError != null) ...[
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(14),
+                          margin: const EdgeInsets.only(bottom: 16),
+                          decoration: BoxDecoration(
+                            color: primaryRed.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: primaryRed.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.error_outline,
+                                color: primaryRed,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  _quoteError!,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    color: darkCharcoal,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: _refreshCheckoutQuote,
+                                child: const Text(
+                                  'Retry',
+                                  style: TextStyle(
+                                    color: primaryRed,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ] else if (_liveCheckoutQuote != null &&
+                          !_liveCheckoutQuote!.ok &&
+                          quoteErrors.isNotEmpty) ...[
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(14),
+                          margin: const EdgeInsets.only(bottom: 16),
+                          decoration: BoxDecoration(
+                            color: primaryRed.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: primaryRed.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              for (final err in quoteErrors)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 4),
+                                  child: Text(
+                                    '• $err',
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      color: primaryRed,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -584,7 +606,7 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
                             ),
                           ),
                           Text(
-                            'Rs $formattedSubtotal',
+                            '$_currency $formattedSubtotal',
                             style: TextStyle(
                               fontSize: 14,
                               color: Colors.grey.shade700,
@@ -608,7 +630,7 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
                               ),
                             ),
                             Text(
-                              'Rs ${_formatPrice(_deliveryFee)}',
+                              '$_currency ${_formatPrice(_deliveryFee)}',
                               style: TextStyle(
                                 fontSize: 14,
                                 color: Colors.grey.shade700,
@@ -629,8 +651,17 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
                               color: darkCharcoal,
                             ),
                           ),
-                          Text(
-                            'Rs $formattedTotal',
+                          _isLoadingQuote
+                              ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: primaryRed,
+                            ),
+                          )
+                              : Text(
+                            '$_currency $formattedTotal',
                             style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w900,
@@ -652,8 +683,8 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
                           ),
                         ),
                         child: Text(
-                          _selectedOrderType == 'Dine-in'
-                              ? 'Pay with cash at the restaurant when dining in. Online card payment is coming soon.'
+                          _selectedOrderType == 'Pickup'
+                              ? 'Pay with cash when you pick up your order. Online card payment is coming soon.'
                               : 'Pay with cash when your order arrives. Online card payment is coming soon.',
                           style: TextStyle(
                             fontSize: 13,
@@ -678,7 +709,8 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
                       backgroundColor: primaryRed,
-                      disabledBackgroundColor: primaryRed.withValues(alpha: 0.65),
+                      disabledBackgroundColor:
+                      primaryRed.withValues(alpha: 0.45),
                       foregroundColor: Colors.white,
                       disabledForegroundColor: Colors.white,
                       elevation: 0,
@@ -686,7 +718,7 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
                         borderRadius: BorderRadius.circular(16),
                       ),
                     ),
-                    onPressed: _isPlacingOrder ? null : _submitOrder,
+                    onPressed: _canPlaceOrder ? _submitOrder : null,
                     child: _isPlacingOrder
                         ? const SizedBox(
                       width: 22,
@@ -697,7 +729,7 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
                       ),
                     )
                         : Text(
-                      'Place order — Rs $formattedTotal',
+                      'Place order — $_currency $formattedTotal',
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
