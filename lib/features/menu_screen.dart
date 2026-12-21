@@ -448,257 +448,20 @@ class _MenuScreenState extends State<MenuScreen>
     }
   }
 
-  String _initialFromName(String? rawName) {
-    final clean = (rawName ?? '').trim();
-    if (clean.isEmpty) return 'G';
-    return clean.characters.first.toUpperCase();
-  }
-
-  Color _avatarColorForName(String name) {
-    const palette = [
-      primaryRed,
-      darkCharcoal,
-      Color(0xFF8C2D19),
-      Color(0xFF3A5A40),
-      Color(0xFF2B4C7E),
-    ];
-    final hash = name.codeUnits.fold<int>(0, (acc, code) => acc + code);
-    return palette[hash % palette.length];
-  }
-
   Future<void> _showReviewsSheet() async {
     if (_activeSlug.trim().isEmpty) return;
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: bgCream,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (_) {
-        return FutureBuilder<RestaurantReviewsResponse>(
-          future: RestaurantApiService.fetchRestaurantReviews(slug: _activeSlug),
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const SizedBox(
-                height: 240,
-                child: Center(
-                  child: CircularProgressIndicator(color: primaryRed),
-                ),
-              );
-            }
-            if (snapshot.hasError || !snapshot.hasData) {
-              return const Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'Unable to load reviews right now.',
-                  style: TextStyle(fontSize: 14, color: darkCharcoal),
-                ),
-              );
-            }
-            final data = snapshot.data!;
-            return DraggableScrollableSheet(
-              expand: false,
-              initialChildSize: 0.72,
-              maxChildSize: 0.9,
-              builder: (_, scrollController) {
-                return ListView(
-                  controller: scrollController,
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        margin: const EdgeInsets.only(bottom: 14),
-                        decoration: BoxDecoration(
-                          color: borderStone,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: borderStone),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Customer Reviews',
-                                style: TextStyle(
-                                  fontSize: 19,
-                                  fontWeight: FontWeight.w900,
-                                  color: darkCharcoal,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                _restaurantTitle,
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  color: mutedText,
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (data.rating != null)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: primaryRed.withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: Text(
-                                '★ ${data.rating!.toStringAsFixed(1)} (${data.count})',
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w800,
-                                  color: primaryRed,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    if (data.reviews.isEmpty)
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 28,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: borderStone),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Image.asset(
-                              'assets/No Reviews Yet Tablet Illustration.png',
-                              height: 210,
-                              fit: BoxFit.contain,
-                              errorBuilder: (_, _, _) => const Icon(
-                                Icons.rate_review_outlined,
-                                size: 64,
-                                color: mutedText,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            const Text(
-                              'Be the first to order and share your feedback!',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                color: mutedText,
-                              ),
-                            ),
-                          ],
-                        ),
-                      )
-                    else
-                      ...data.reviews.map((rev) {
-                        final displayName = rev.name.trim().isNotEmpty
-                            ? rev.name.trim()
-                            : 'Guest';
-                        final initial = _initialFromName(displayName);
-                        final badgeColor = _avatarColorForName(displayName);
-                        final commentText = rev.comment?.trim() ?? '';
 
-                        return Container(
-                          margin: const EdgeInsets.only(bottom: 10),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: borderStone),
-                          ),
-                          child: ListTile(
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 8,
-                            ),
-                            leading: CircleAvatar(
-                              radius: 22,
-                              backgroundColor: badgeColor,
-                              child: Text(
-                                initial,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                            title: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    displayName,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w800,
-                                      color: darkCharcoal,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFFFF3F4),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Text(
-                                    '★ ${rev.rating}',
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w800,
-                                      color: primaryRed,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            subtitle: commentText.isNotEmpty
-                                ? Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: Text(
-                                commentText,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  height: 1.38,
-                                  color: darkCharcoal,
-                                ),
-                              ),
-                            )
-                                : null,
-                          ),
-                        );
-                      }),
-                  ],
-                );
-              },
-            );
-          },
-        );
-      },
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => _RatingsAndReviewsPage(
+          restaurantSlug: _activeSlug,
+          restaurantName: _restaurantTitle,
+          fallbackRating: _ratingAvg,
+          fallbackCount: _ratingCount,
+        ),
+      ),
     );
   }
 
@@ -1034,7 +797,6 @@ class _MenuScreenState extends State<MenuScreen>
           onRefresh: () => _loadLiveMenu(slug: _activeSlug),
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            // Extra bottom padding so the last row clears the pinned bottom bar & FAB
             padding: EdgeInsets.fromLTRB(12, 10, 12, 140 + bottomInset),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1176,13 +938,35 @@ class _MenuScreenState extends State<MenuScreen>
                   Row(
                     children: [
                       if (_ratingAvg != null)
-                        Text(
-                          '★ ${_ratingAvg!.toStringAsFixed(1)} ($_ratingCount)',
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w800,
-                            color: darkCharcoal,
-                          ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const _OutlinedAmberStar(size: 19, filled: true),
+                            const SizedBox(width: 4),
+                            Text.rich(
+                              TextSpan(
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: darkCharcoal,
+                                ),
+                                children: [
+                                  TextSpan(
+                                    text:
+                                    '${_ratingAvg!.toStringAsFixed(1)} (',
+                                  ),
+                                  TextSpan(
+                                    text: '$_ratingCount ratings',
+                                    style: const TextStyle(
+                                      decoration: TextDecoration.underline,
+                                      decorationThickness: 1.2,
+                                    ),
+                                  ),
+                                  const TextSpan(text: ')'),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       if (_ratingAvg != null && _deliveryFee > 0)
                         const Padding(
@@ -1357,6 +1141,497 @@ class _MenuScreenState extends State<MenuScreen>
           ),
         ),
       ),
+    );
+  }
+}
+
+enum _ReviewSort { top, newest, highest, lowest }
+
+class _RatingsAndReviewsPage extends StatefulWidget {
+  final String restaurantSlug;
+  final String restaurantName;
+  final double? fallbackRating;
+  final int fallbackCount;
+
+  const _RatingsAndReviewsPage({
+    required this.restaurantSlug,
+    required this.restaurantName,
+    this.fallbackRating,
+    this.fallbackCount = 0,
+  });
+
+  @override
+  State<_RatingsAndReviewsPage> createState() => _RatingsAndReviewsPageState();
+}
+
+class _RatingsAndReviewsPageState extends State<_RatingsAndReviewsPage> {
+  static const Color bgCream = Color(0xFFFAF8F5);
+  static const Color darkCharcoal = Color(0xFF1C1815);
+  static const Color mutedText = Color(0xFF665D55);
+  static const Color primaryRed = Color(0xFFD81330);
+  static const Color borderStone = Color(0xFFE8E1D9);
+  static const Color starAmber = Color(0xFFFFB300);
+
+  late Future<RestaurantReviewsResponse> _reviewsFuture;
+  _ReviewSort _selectedSort = _ReviewSort.top;
+  final Set<int> _helpfulIndices = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _reviewsFuture = RestaurantApiService.fetchRestaurantReviews(
+      slug: widget.restaurantSlug,
+    );
+  }
+
+  List<dynamic> _sortReviews(List<dynamic> reviews) {
+    final copy = List<dynamic>.from(reviews);
+    switch (_selectedSort) {
+      case _ReviewSort.top:
+        copy.sort((a, b) {
+          final aLen = (a.comment?.toString().trim().length ?? 0);
+          final bLen = (b.comment?.toString().trim().length ?? 0);
+          final ratingCmp = (b.rating as num).compareTo(a.rating as num);
+          return ratingCmp != 0 ? ratingCmp : bLen.compareTo(aLen);
+        });
+        break;
+      case _ReviewSort.newest:
+        break;
+      case _ReviewSort.highest:
+        copy.sort((a, b) => (b.rating as num).compareTo(a.rating as num));
+        break;
+      case _ReviewSort.lowest:
+        copy.sort((a, b) => (a.rating as num).compareTo(b.rating as num));
+        break;
+    }
+    return copy;
+  }
+
+  Map<int, int> _buildBreakdown(List<dynamic> reviews) {
+    final counts = {5: 0, 4: 0, 3: 0, 2: 0, 1: 0};
+    for (final rev in reviews) {
+      final r = (rev.rating as num).round().clamp(1, 5);
+      counts[r] = (counts[r] ?? 0) + 1;
+    }
+    return counts;
+  }
+
+  Widget _buildStarRow(double rating, {double size = 16}) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: List.generate(5, (index) {
+        final filled = index < rating.round();
+        return Padding(
+          padding: const EdgeInsets.only(right: 2),
+          child: _OutlinedAmberStar(size: size, filled: filled),
+        );
+      }),
+    );
+  }
+
+  Widget _buildFilterChip(_ReviewSort sort, String label) {
+    final selected = _selectedSort == sort;
+    return ChoiceChip(
+      selected: selected,
+      onSelected: (_) => setState(() => _selectedSort = sort),
+      showCheckmark: false,
+      label: Text(
+        label,
+        style: TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w700,
+          color: selected ? Colors.white : darkCharcoal,
+        ),
+      ),
+      selectedColor: darkCharcoal,
+      backgroundColor: Colors.white,
+      side: BorderSide(color: selected ? darkCharcoal : borderStone),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: bgCream,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.white,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.close, color: darkCharcoal),
+          onPressed: () => Navigator.pop(context),
+        ),
+        titleSpacing: 0,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Ratings & Reviews',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: darkCharcoal,
+              ),
+            ),
+            Text(
+              widget.restaurantName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: mutedText,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.info_outline_rounded, color: darkCharcoal),
+            onPressed: () {
+              showDialog<void>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  backgroundColor: Colors.white,
+                  title: const Text('About ratings'),
+                  content: const Text(
+                    'Ratings and reviews are submitted by customers who have ordered from this restaurant.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text(
+                        'OK',
+                        style: TextStyle(color: primaryRed),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+      body: FutureBuilder<RestaurantReviewsResponse>(
+        future: _reviewsFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(
+              child: CircularProgressIndicator(color: primaryRed),
+            );
+          }
+
+          if (snapshot.hasError || !snapshot.hasData) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'Unable to load reviews right now.',
+                      style: TextStyle(fontSize: 14, color: darkCharcoal),
+                    ),
+                    const SizedBox(height: 10),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: primaryRed,
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          _reviewsFuture =
+                              RestaurantApiService.fetchRestaurantReviews(
+                                slug: widget.restaurantSlug,
+                              );
+                        });
+                      },
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          final data = snapshot.data!;
+          final avg = data.rating ?? widget.fallbackRating ?? 0.0;
+          final totalCount =
+          data.count > 0 ? data.count : widget.fallbackCount;
+          final breakdown = _buildBreakdown(data.reviews);
+          final totalBars =
+          data.reviews.isEmpty ? 1 : data.reviews.length.toDouble();
+          final sortedReviews = _sortReviews(data.reviews);
+
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+            children: [
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: borderStone),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      flex: 4,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            avg > 0 ? avg.toStringAsFixed(1) : '—',
+                            style: const TextStyle(
+                              fontSize: 32,
+                              fontWeight: FontWeight.w900,
+                              color: darkCharcoal,
+                              height: 1.05,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          _buildStarRow(avg, size: 18),
+                          const SizedBox(height: 6),
+                          Text(
+                            'All ratings ($totalCount)',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: mutedText,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 6,
+                      child: Column(
+                        children: [5, 4, 3, 2, 1].map((star) {
+                          final fraction =
+                          ((breakdown[star] ?? 0) / totalBars)
+                              .clamp(0.0, 1.0);
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 3),
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: 12,
+                                  child: Text(
+                                    '$star',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: darkCharcoal,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                const _OutlinedAmberStar(
+                                  size: 13,
+                                  filled: true,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(6),
+                                    child: LinearProgressIndicator(
+                                      value: fraction,
+                                      minHeight: 6,
+                                      backgroundColor: const Color(0xFFEDE8E0),
+                                      valueColor:
+                                      const AlwaysStoppedAnimation<Color>(
+                                        starAmber,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              const Text(
+                'Reviews',
+                style: TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w900,
+                  color: darkCharcoal,
+                ),
+              ),
+              const SizedBox(height: 12),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    _buildFilterChip(_ReviewSort.top, 'Top reviews'),
+                    const SizedBox(width: 8),
+                    _buildFilterChip(_ReviewSort.newest, 'Newest'),
+                    const SizedBox(width: 8),
+                    _buildFilterChip(_ReviewSort.highest, 'Highest rating'),
+                    const SizedBox(width: 8),
+                    _buildFilterChip(_ReviewSort.lowest, 'Lowest rating'),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              if (sortedReviews.isEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 28,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: borderStone),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Image.asset(
+                        'assets/No Reviews Yet Tablet Illustration.png',
+                        height: 190,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, _, _) => const Icon(
+                          Icons.rate_review_outlined,
+                          size: 64,
+                          color: mutedText,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Be the first to order and share your feedback!',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 13.5, color: mutedText),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                ...List.generate(sortedReviews.length, (index) {
+                  final rev = sortedReviews[index];
+                  final name = rev.name.toString().trim().isNotEmpty
+                      ? rev.name.toString().trim()
+                      : 'Guest';
+                  final comment = rev.comment?.toString().trim() ?? '';
+                  final isHelpful = _helpfulIndices.contains(index);
+
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: borderStone),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: darkCharcoal,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        _buildStarRow((rev.rating as num).toDouble(), size: 15),
+                        if (comment.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            comment,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              height: 1.4,
+                              color: darkCharcoal,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 10),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () {
+                            setState(() {
+                              if (isHelpful) {
+                                _helpfulIndices.remove(index);
+                              } else {
+                                _helpfulIndices.add(index);
+                              }
+                            });
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 4,
+                              horizontal: 2,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  isHelpful
+                                      ? Icons.thumb_up_rounded
+                                      : Icons.thumb_up_outlined,
+                                  size: 16,
+                                  color: isHelpful ? primaryRed : darkCharcoal,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Helpful',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color:
+                                    isHelpful ? primaryRed : darkCharcoal,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _OutlinedAmberStar extends StatelessWidget {
+  final double size;
+  final bool filled;
+
+  const _OutlinedAmberStar({required this.size, required this.filled});
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        Icon(
+          filled ? Icons.star_rounded : Icons.star_outline_rounded,
+          size: size,
+          color: const Color(0xFFD81330),
+        ),
+        if (filled)
+          Icon(
+            Icons.star_rounded,
+            size: size * 0.72,
+            color: const Color(0xFFFFC107),
+          ),
+      ],
     );
   }
 }

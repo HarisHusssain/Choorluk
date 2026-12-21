@@ -7,6 +7,7 @@ import 'package:delicious_stop/features/order_tracking_screen.dart';
 import 'package:delicious_stop/services/local_cart_storage.dart';
 import 'package:delicious_stop/services/local_orders_storage.dart';
 import 'package:delicious_stop/services/menu_api_services.dart';
+import 'package:delicious_stop/theme/choorluk_theme.dart';
 
 class MainNavigationScreen extends StatefulWidget {
   final int initialIndex;
@@ -24,9 +25,6 @@ class MainNavigationScreen extends StatefulWidget {
 
 class MainNavigationScreenState extends State<MainNavigationScreen>
     with WidgetsBindingObserver {
-  static const Color bgCream = Color(0xFFFAF8F5);
-  static const Color primaryRed = Color(0xFFD81330);
-
   final GlobalKey<HomeScreenState> _homeKey = GlobalKey<HomeScreenState>();
   // Nested Navigator key for the Restaurants tab
   final GlobalKey<NavigatorState> _restaurantsNavKey =
@@ -99,7 +97,6 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      // Push onto the nested Navigator so the bottom bar & FAB stay visible
       final nav = _restaurantsNavKey.currentState;
       if (nav == null) return;
       nav.push(
@@ -321,7 +318,6 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
   ];
 
   void _onItemTapped(int index) {
-    // Re-tapping the Restaurants tab while inside a menu pops back to the list
     if (index == 1 && _selectedIndex == 1) {
       _restaurantsNavKey.currentState?.popUntil((route) => route.isFirst);
     }
@@ -349,7 +345,6 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
       canPop: _selectedIndex == 0,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        // If inside a restaurant menu, pop back to the restaurants list first
         if (_selectedIndex == 1 &&
             (_restaurantsNavKey.currentState?.canPop() ?? false)) {
           _restaurantsNavKey.currentState!.pop();
@@ -360,7 +355,7 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
         }
       },
       child: Scaffold(
-        backgroundColor: bgCream,
+        backgroundColor: ChoorlukColors.brandAlabaster,
         extendBody: true,
         body: IndexedStack(
           index: _selectedIndex,
@@ -368,17 +363,18 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
         ),
         floatingActionButton: AnimatedScale(
           scale: showFloatingCart ? 1.0 : 0.0,
-          duration: const Duration(milliseconds: 250),
-          curve: Curves.easeOutBack,
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
           child: AnimatedSlide(
-            offset: showFloatingCart ? Offset.zero : const Offset(0, 0.5),
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOut,
+            offset: showFloatingCart ? Offset.zero : const Offset(0, 0.4),
+            duration: const Duration(milliseconds: 240),
+            curve: Curves.easeOutCubic,
             child: FloatingActionButton.extended(
               onPressed: showFloatingCart ? () => _onItemTapped(2) : null,
-              backgroundColor: primaryRed,
-              foregroundColor: Colors.white,
-              elevation: 6,
+              backgroundColor: ChoorlukColors.brandCrimson,
+              foregroundColor: ChoorlukColors.lightOnPrimary,
+              elevation: 2,
+              highlightElevation: 4,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(30),
               ),
@@ -387,10 +383,10 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
                   '$totalItems',
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
-                    color: primaryRed,
+                    color: ChoorlukColors.brandCrimson,
                   ),
                 ),
-                backgroundColor: Colors.white,
+                backgroundColor: ChoorlukColors.lightSurfaceContainerLowest,
                 child: const Icon(Icons.shopping_bag_rounded),
               ),
               label: Text(
@@ -432,9 +428,6 @@ class _SmoothNotchedBottomBar extends StatefulWidget {
 
 class _SmoothNotchedBottomBarState extends State<_SmoothNotchedBottomBar>
     with SingleTickerProviderStateMixin {
-  static const Color primaryRed = Color(0xFFD81330);
-  static const Color darkCharcoal = Color(0xFF1C1815);
-
   static const List<({String label, IconData icon, IconData activeIcon})> _tabs =
   [
     (
@@ -469,7 +462,7 @@ class _SmoothNotchedBottomBarState extends State<_SmoothNotchedBottomBar>
     _currentPos = widget.currentIndex.toDouble();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 360),
+      duration: const Duration(milliseconds: 480),
     );
     _positionAnim = AlwaysStoppedAnimation<double>(_currentPos);
   }
@@ -484,7 +477,7 @@ class _SmoothNotchedBottomBarState extends State<_SmoothNotchedBottomBar>
       _positionAnim = Tween<double>(begin: start, end: end).animate(
         CurvedAnimation(
           parent: _controller,
-          curve: Curves.easeInOutCubic,
+          curve: Curves.easeOutQuint,
         ),
       );
       _controller.forward(from: 0);
@@ -500,9 +493,9 @@ class _SmoothNotchedBottomBarState extends State<_SmoothNotchedBottomBar>
   @override
   Widget build(BuildContext context) {
     final double bottomInset = MediaQuery.of(context).padding.bottom;
-    const double barHeight = 66;
-    const double bubbleRadius = 25;
-    const double lift = 18;
+    const double barHeight = 64;
+    const double bubbleRadius = 24;
+    const double lift = 16;
 
     return AnimatedBuilder(
       animation: _positionAnim,
@@ -529,40 +522,51 @@ class _SmoothNotchedBottomBarState extends State<_SmoothNotchedBottomBar>
                       painter: _CurvedNotchPainter(
                         centerX: centerX,
                         notchRadius: bubbleRadius + 6,
-                        fillColor: Colors.white,
-                        shadowColor: darkCharcoal.withValues(alpha: 0.08),
+                        fillColor: ChoorlukColors.lightSurfaceContainerLowest,
+                        borderColor: ChoorlukColors.lightOutlineVariant,
+                        shadowColor:
+                        ChoorlukColors.brandEspresso.withValues(alpha: 0.06),
                       ),
                     ),
                   ),
+                  // Solid crimson circle — no red glow
                   Positioned(
                     left: centerX - bubbleRadius,
-                    top: 2,
+                    top: 0,
                     child: Container(
                       width: bubbleRadius * 2,
                       height: bubbleRadius * 2,
                       decoration: BoxDecoration(
-                        color: primaryRed,
+                        color: ChoorlukColors.brandCrimson,
                         shape: BoxShape.circle,
+                        border: Border.all(
+                          color: ChoorlukColors.lightSurfaceContainerLowest,
+                          width: 2.5,
+                        ),
                         boxShadow: [
                           BoxShadow(
-                            color: primaryRed.withValues(alpha: 0.30),
-                            blurRadius: 12,
-                            offset: const Offset(0, 5),
+                            color: ChoorlukColors.brandEspresso
+                                .withValues(alpha: 0.14),
+                            blurRadius: 8,
+                            offset: const Offset(0, 3),
                           ),
                         ],
                       ),
                       alignment: Alignment.center,
                       child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 200),
+                        duration: const Duration(milliseconds: 220),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
                         transitionBuilder: (child, anim) => ScaleTransition(
-                          scale: anim,
+                          scale: Tween<double>(begin: 0.82, end: 1.0)
+                              .animate(anim),
                           child: FadeTransition(opacity: anim, child: child),
                         ),
                         child: Icon(
                           _tabs[widget.currentIndex].activeIcon,
                           key: ValueKey<int>(widget.currentIndex),
-                          color: Colors.white,
-                          size: 22,
+                          color: ChoorlukColors.lightOnPrimary,
+                          size: 21,
                         ),
                       ),
                     ),
@@ -589,32 +593,37 @@ class _SmoothNotchedBottomBarState extends State<_SmoothNotchedBottomBar>
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.end,
                               children: [
-                                if (!isSelected)
-                                  Opacity(
-                                    opacity: (1.0 - proximity).clamp(0.0, 1.0),
+                                Opacity(
+                                  opacity: (1.0 - proximity).clamp(0.0, 1.0),
+                                  child: Transform.translate(
+                                    offset: Offset(0, proximity * 6),
                                     child: Badge(
-                                      isLabelVisible: badge > 0,
-                                      backgroundColor: primaryRed,
+                                      isLabelVisible: badge > 0 && !isSelected,
+                                      backgroundColor:
+                                      ChoorlukColors.brandCrimson,
                                       label: Text('$badge'),
                                       child: Icon(
                                         tab.icon,
-                                        size: 22,
-                                        color: const Color(0xFF7A746E),
+                                        size: 21,
+                                        color: ChoorlukColors
+                                            .lightOnSurfaceVariant,
                                       ),
                                     ),
                                   ),
+                                ),
                                 const SizedBox(height: 4),
                                 AnimatedDefaultTextStyle(
-                                  duration: const Duration(milliseconds: 220),
-                                  curve: Curves.easeOut,
+                                  duration: const Duration(milliseconds: 280),
+                                  curve: Curves.easeOutCubic,
                                   style: TextStyle(
-                                    fontSize: 12,
+                                    fontSize: 11.5,
+                                    letterSpacing: isSelected ? 0.1 : 0,
                                     fontWeight: isSelected
                                         ? FontWeight.w800
                                         : FontWeight.w600,
                                     color: isSelected
-                                        ? primaryRed
-                                        : const Color(0xFF7A746E),
+                                        ? ChoorlukColors.brandEspresso
+                                        : ChoorlukColors.lightOnSurfaceVariant,
                                   ),
                                   child: Text(
                                     tab.label,
@@ -645,12 +654,14 @@ class _CurvedNotchPainter extends CustomPainter {
   final double centerX;
   final double notchRadius;
   final Color fillColor;
+  final Color borderColor;
   final Color shadowColor;
 
   const _CurvedNotchPainter({
     required this.centerX,
     required this.notchRadius,
     required this.fillColor,
+    required this.borderColor,
     required this.shadowColor,
   });
 
@@ -659,7 +670,7 @@ class _CurvedNotchPainter extends CustomPainter {
     final double w = size.width;
     final double h = size.height;
     final double r = notchRadius;
-    final double shoulder = r * 1.45;
+    final double shoulder = r * 1.5;
     final double leftStart = (centerX - shoulder).clamp(0.0, w);
     final double rightEnd = (centerX + shoulder).clamp(0.0, w);
 
@@ -669,14 +680,14 @@ class _CurvedNotchPainter extends CustomPainter {
       ..cubicTo(
         centerX - r * 0.85,
         0,
-        centerX - r * 0.95,
-        r * 0.92,
+        centerX - r * 0.92,
+        r * 0.88,
         centerX,
-        r * 0.92,
+        r * 0.88,
       )
       ..cubicTo(
-        centerX + r * 0.95,
-        r * 0.92,
+        centerX + r * 0.92,
+        r * 0.88,
         centerX + r * 0.85,
         0,
         rightEnd,
@@ -687,8 +698,37 @@ class _CurvedNotchPainter extends CustomPainter {
       ..lineTo(0, h)
       ..close();
 
-    canvas.drawShadow(path, shadowColor, 10, false);
+    canvas.drawShadow(path, shadowColor, 6, false);
     canvas.drawPath(path, Paint()..color = fillColor);
+
+    final Path topBorder = Path()
+      ..moveTo(0, 0)
+      ..lineTo(leftStart, 0)
+      ..cubicTo(
+        centerX - r * 0.85,
+        0,
+        centerX - r * 0.92,
+        r * 0.88,
+        centerX,
+        r * 0.88,
+      )
+      ..cubicTo(
+        centerX + r * 0.92,
+        r * 0.88,
+        centerX + r * 0.85,
+        0,
+        rightEnd,
+        0,
+      )
+      ..lineTo(w, 0);
+
+    canvas.drawPath(
+      topBorder,
+      Paint()
+        ..color = borderColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0,
+    );
   }
 
   @override
@@ -696,6 +736,7 @@ class _CurvedNotchPainter extends CustomPainter {
     return oldDelegate.centerX != centerX ||
         oldDelegate.notchRadius != notchRadius ||
         oldDelegate.fillColor != fillColor ||
+        oldDelegate.borderColor != borderColor ||
         oldDelegate.shadowColor != shadowColor;
   }
 }
