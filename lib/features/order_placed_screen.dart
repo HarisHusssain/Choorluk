@@ -1,10 +1,11 @@
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:delicious_stop/features/main_navigation_screen.dart';
 import 'package:delicious_stop/features/order_tracking_screen.dart';
 import 'package:delicious_stop/services/menu_api_services.dart';
 
-class OrderPlacedScreen extends StatelessWidget {
+class OrderPlacedScreen extends StatefulWidget {
   final String orderId;
   final String trackingToken;
   final String orderType;
@@ -34,6 +35,11 @@ class OrderPlacedScreen extends StatelessWidget {
     this.currency = 'PKR',
   });
 
+  @override
+  State<OrderPlacedScreen> createState() => _OrderPlacedScreenState();
+}
+
+class _OrderPlacedScreenState extends State<OrderPlacedScreen> {
   static const Color bgCream = Color(0xFFFAF8F5);
   static const Color surfaceWhite = Color(0xFFFFFFFF);
   static const Color darkCharcoal = Color(0xFF1C1815);
@@ -44,8 +50,32 @@ class OrderPlacedScreen extends StatelessWidget {
   static const Color softPillBg = Color(0xFFF3F1EC);
   static const Color borderStone = Color(0xFFE8E1D9);
 
+  final AudioPlayer _audioPlayer = AudioPlayer();
+
+  @override
+  void initState() {
+    super.initState();
+    _playOrderBell();
+  }
+
+  @override
+  void dispose() {
+    _audioPlayer.dispose();
+    super.dispose();
+  }
+
+  Future<void> _playOrderBell() async {
+    try {
+      await HapticFeedback.heavyImpact();
+      await _audioPlayer.setReleaseMode(ReleaseMode.stop);
+      await _audioPlayer.play(AssetSource('sound/order_placed.mp3'));
+    } catch (e) {
+      debugPrint('Failed to play order bell: $e');
+    }
+  }
+
   List<String> get _orderCodes {
-    return orderId
+    return widget.orderId
         .split(',')
         .map((c) => c.trim())
         .where((c) => c.isNotEmpty)
@@ -56,11 +86,13 @@ class OrderPlacedScreen extends StatelessWidget {
 
   String get _primaryOrderCode {
     final codes = _orderCodes;
-    return codes.isNotEmpty ? codes.first : orderId.trim();
+    return codes.isNotEmpty ? codes.first : widget.orderId.trim();
   }
 
   String get _resolvedRestaurantName {
-    if (restaurantName.trim().isNotEmpty) return restaurantName.trim();
+    if (widget.restaurantName.trim().isNotEmpty) {
+      return widget.restaurantName.trim();
+    }
     if (_isMultiOrder) return '${_orderCodes.length} restaurants';
     if (MenuApiService.activeRestaurantName.trim().isNotEmpty) {
       return MenuApiService.activeRestaurantName.trim();
@@ -69,7 +101,8 @@ class OrderPlacedScreen extends StatelessWidget {
   }
 
   String get _fulfillmentLabel {
-    final normalized = orderType.trim().toLowerCase().replaceAll('_', '-');
+    final normalized =
+    widget.orderType.trim().toLowerCase().replaceAll('_', '-');
     if (normalized == 'delivery') return 'Delivery';
     if (normalized == 'dine-in') return 'Dine-in';
     return 'Pickup';
@@ -83,25 +116,27 @@ class OrderPlacedScreen extends StatelessWidget {
   }
 
   void _goToTracking(BuildContext context) {
+    _audioPlayer.stop();
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => OrderTrackingScreen(
           orderId: _primaryOrderCode,
-          trackingToken: trackingToken,
-          orderType: orderType,
-          customerName: customerName,
-          customerPhone: customerPhone,
-          deliveryAddress: deliveryAddress,
-          itemCount: itemCount,
-          totalAmount: totalAmount,
-          specialInstructions: specialInstructions,
+          trackingToken: widget.trackingToken,
+          orderType: widget.orderType,
+          customerName: widget.customerName,
+          customerPhone: widget.customerPhone,
+          deliveryAddress: widget.deliveryAddress,
+          itemCount: widget.itemCount,
+          totalAmount: widget.totalAmount,
+          specialInstructions: widget.specialInstructions,
         ),
       ),
     );
   }
 
   void _backToMenu(BuildContext context) {
+    _audioPlayer.stop();
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(
@@ -112,7 +147,7 @@ class OrderPlacedScreen extends StatelessWidget {
   }
 
   void _copyOrderId(BuildContext context) {
-    final cleaned = orderId.trim();
+    final cleaned = widget.orderId.trim();
     if (cleaned.isEmpty) return;
     Clipboard.setData(ClipboardData(text: cleaned));
     ScaffoldMessenger.of(context)
@@ -181,7 +216,8 @@ class OrderPlacedScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final int itemsSubtotal = (totalAmount - deliveryFee).clamp(0, 1 << 30);
+    final int itemsSubtotal =
+    (widget.totalAmount - widget.deliveryFee).clamp(0, 1 << 30);
     final String sentMessage = _isMultiOrder
         ? "We've sent your orders to $_resolvedRestaurantName."
         : "We've sent your order to $_resolvedRestaurantName.";
@@ -318,7 +354,9 @@ class OrderPlacedScreen extends StatelessWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      _isMultiOrder ? 'ORDER CODES' : 'ORDER CODE',
+                                      _isMultiOrder
+                                          ? 'ORDER CODES'
+                                          : 'ORDER CODE',
                                       style: const TextStyle(
                                         fontSize: 10.5,
                                         fontWeight: FontWeight.w700,
@@ -374,7 +412,7 @@ class OrderPlacedScreen extends StatelessWidget {
                             children: [
                               Expanded(
                                 child: Text(
-                                  '$itemCount ${itemCount == 1 ? 'item' : 'items'} · $_resolvedRestaurantName',
+                                  '${widget.itemCount} ${widget.itemCount == 1 ? 'item' : 'items'} · $_resolvedRestaurantName',
                                   softWrap: true,
                                   style: const TextStyle(
                                     fontSize: 13.5,
@@ -384,7 +422,7 @@ class OrderPlacedScreen extends StatelessWidget {
                               ),
                               const SizedBox(width: 12),
                               Text(
-                                '$currency${_formatPrice(itemsSubtotal)}',
+                                '${widget.currency}${_formatPrice(itemsSubtotal)}',
                                 style: const TextStyle(
                                   fontSize: 13.5,
                                   fontWeight: FontWeight.w700,
@@ -393,7 +431,7 @@ class OrderPlacedScreen extends StatelessWidget {
                               ),
                             ],
                           ),
-                          if (deliveryFee > 0) ...[
+                          if (widget.deliveryFee > 0) ...[
                             const SizedBox(height: 8),
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -406,7 +444,7 @@ class OrderPlacedScreen extends StatelessWidget {
                                   ),
                                 ),
                                 Text(
-                                  '$currency${_formatPrice(deliveryFee)}',
+                                  '${widget.currency}${_formatPrice(widget.deliveryFee)}',
                                   style: const TextStyle(
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.w700,
@@ -432,7 +470,7 @@ class OrderPlacedScreen extends StatelessWidget {
                                 ),
                               ),
                               Text(
-                                '$currency${_formatPrice(totalAmount)}',
+                                '${widget.currency}${_formatPrice(widget.totalAmount)}',
                                 style: const TextStyle(
                                   fontSize: 17,
                                   fontWeight: FontWeight.w900,
@@ -474,7 +512,7 @@ class OrderPlacedScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'Have $currency${_formatPrice(totalAmount)} ready. This order is saved on this device.',
+                                  'Have ${widget.currency}${_formatPrice(widget.totalAmount)} ready. This order is saved on this device.',
                                   style: const TextStyle(
                                     fontSize: 12.5,
                                     height: 17 / 12.5,

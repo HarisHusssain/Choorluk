@@ -28,6 +28,9 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
   static const Color primaryRed = Color(0xFFD81330);
 
   final GlobalKey<HomeScreenState> _homeKey = GlobalKey<HomeScreenState>();
+  // Nested Navigator key for the Restaurants tab
+  final GlobalKey<NavigatorState> _restaurantsNavKey =
+  GlobalKey<NavigatorState>();
 
   late int _selectedIndex;
   final Map<MenuItem, int> _cart = {};
@@ -76,10 +79,12 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
     final cleanName = restaurantName?.trim() ?? '';
     if (cleanSlug.isNotEmpty || cleanName.isNotEmpty) {
       MenuApiService.setActiveRestaurant(
-        slug:
-        cleanSlug.isNotEmpty ? cleanSlug : MenuApiService.activeRestaurantSlug,
-        name:
-        cleanName.isNotEmpty ? cleanName : MenuApiService.activeRestaurantName,
+        slug: cleanSlug.isNotEmpty
+            ? cleanSlug
+            : MenuApiService.activeRestaurantSlug,
+        name: cleanName.isNotEmpty
+            ? cleanName
+            : MenuApiService.activeRestaurantName,
       );
     }
 
@@ -94,8 +99,10 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      Navigator.push(
-        context,
+      // Push onto the nested Navigator so the bottom bar & FAB stay visible
+      final nav = _restaurantsNavKey.currentState;
+      if (nav == null) return;
+      nav.push(
         MaterialPageRoute(
           builder: (_) => MenuScreen(
             restaurantSlug: _menuSlugOverride,
@@ -287,10 +294,18 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
       onOpenMenuTab: () => _onItemTapped(1),
       onOpenCartTab: () => _onItemTapped(2),
     ),
-    RestaurantsScreen(
-      cart: _cart,
-      onCartUpdated: _refreshCart,
-      onOpenHomeTab: () => _onItemTapped(0),
+    // Nested Navigator keeps MenuScreen inside the tab, preserving bottom bar & FAB
+    Navigator(
+      key: _restaurantsNavKey,
+      onGenerateRoute: (settings) {
+        return MaterialPageRoute(
+          builder: (_) => RestaurantsScreen(
+            cart: _cart,
+            onCartUpdated: _refreshCart,
+            onOpenHomeTab: () => _onItemTapped(0),
+          ),
+        );
+      },
     ),
     CartScreen(
       cart: _cart,
@@ -306,6 +321,10 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
   ];
 
   void _onItemTapped(int index) {
+    // Re-tapping the Restaurants tab while inside a menu pops back to the list
+    if (index == 1 && _selectedIndex == 1) {
+      _restaurantsNavKey.currentState?.popUntil((route) => route.isFirst);
+    }
     setState(() {
       _selectedIndex = index;
     });
@@ -329,7 +348,14 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
     return PopScope(
       canPop: _selectedIndex == 0,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _selectedIndex != 0) {
+        if (didPop) return;
+        // If inside a restaurant menu, pop back to the restaurants list first
+        if (_selectedIndex == 1 &&
+            (_restaurantsNavKey.currentState?.canPop() ?? false)) {
+          _restaurantsNavKey.currentState!.pop();
+          return;
+        }
+        if (_selectedIndex != 0) {
           _onItemTapped(0);
         }
       },

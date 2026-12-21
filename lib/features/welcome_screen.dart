@@ -1,6 +1,7 @@
 import 'package:delicious_stop/features/main_navigation_screen.dart';
 import 'package:delicious_stop/theme/choorluk_theme.dart';
 import 'package:flutter/material.dart';
+import 'package:lottie/lottie.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class WelcomeScreen extends StatefulWidget {
@@ -70,6 +71,21 @@ class _WelcomeScreenState extends State<WelcomeScreen>
     super.dispose();
   }
 
+  Future<LottieComposition?> _decodeDotLottie(List<int> bytes) {
+    return LottieComposition.decodeZip(
+      bytes,
+      filePicker: (files) {
+        for (final file in files) {
+          if (file.name.startsWith('animations/') &&
+              file.name.endsWith('.json')) {
+            return file;
+          }
+        }
+        return files.isNotEmpty ? files.first : null;
+      },
+    );
+  }
+
   Future<void> _onGetStarted(BuildContext context) async {
     await WelcomeScreen.markWelcomeSeen();
     if (!context.mounted) return;
@@ -104,7 +120,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
       backgroundColor: ChoorlukColors.brandAlabaster,
       body: Column(
         children: [
-          // Top light section (Wordmark + Peshawar pill + Takeout illustration card)
+          // Top light section (Wordmark + Peshawar pill + Mascot animation card)
           Expanded(
             flex: 56,
             child: SafeArea(
@@ -178,9 +194,11 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                                 Positioned.fill(
                                   child: Padding(
                                     padding: const EdgeInsets.all(14),
-                                    child: Image.asset(
-                                      'assets/Takeout bag, burger and fries-illustration.png',
+                                    child: Lottie.asset(
+                                      'assets/Choorluk mascot · Welcome wave.lottie',
+                                      decoder: _decodeDotLottie,
                                       fit: BoxFit.contain,
+                                      repeat: true,
                                     ),
                                   ),
                                 ),

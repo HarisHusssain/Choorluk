@@ -170,20 +170,26 @@ class _MenuScreenState extends State<MenuScreen>
 
   List<String> _categories = [];
   List<MenuItem> _allItems = [];
+
   bool _isLoading = true;
   bool _isRestaurantOpen = true;
+
   String? _errorMessage;
+
   late String _activeSlug;
   late String _restaurantTitle;
   late String _restaurantSubtitle;
+
   String? _coverImage;
   double? _ratingAvg;
   int _ratingCount = 0;
   int _deliveryFee = 0;
 
   late int _selectedCategoryIndex;
+
   String _searchQuery = '';
   Timer? _searchDebounce;
+
   late final TextEditingController _searchController;
   late final Map<MenuItem, int> _cart;
   late final AnimationController _skeletonController;
@@ -193,26 +199,34 @@ class _MenuScreenState extends State<MenuScreen>
   @override
   void initState() {
     super.initState();
+
     _selectedCategoryIndex = widget.initialCategoryIndex;
     _cart = widget.initialCart ?? {};
+
     final summary = widget.restaurantSummary;
+
     _activeSlug = widget.restaurantSlug?.trim().isNotEmpty == true
         ? widget.restaurantSlug!.trim()
         : (summary?.slug.isNotEmpty == true
         ? summary!.slug
         : MenuApiService.activeRestaurantSlug);
+
     _restaurantTitle = summary?.name.trim().isNotEmpty == true
         ? summary!.name.trim()
         : (MenuApiService.activeRestaurantName.trim().isNotEmpty
         ? MenuApiService.activeRestaurantName.trim()
         : _activeSlug);
+
     _restaurantSubtitle = summary?.city.trim().isNotEmpty == true
         ? summary!.city.trim()
         : MenuApiService.activeRestaurantCity;
+
     _coverImage = resolveMediaUrl(
       summary?.cover ?? summary?.logo ?? MenuApiService.activeRestaurantCover,
     );
-    _ratingAvg = summary?.rating.avg ?? MenuApiService.activeRestaurantRatingAvg;
+
+    _ratingAvg =
+        summary?.rating.avg ?? MenuApiService.activeRestaurantRatingAvg;
     _ratingCount =
         summary?.rating.count ?? MenuApiService.activeRestaurantRatingCount;
     _deliveryFee =
@@ -238,16 +252,19 @@ class _MenuScreenState extends State<MenuScreen>
       vsync: this,
       duration: const Duration(milliseconds: 900),
     )..repeat(reverse: true);
+
     _loadLiveMenu(slug: _activeSlug);
   }
 
   @override
   void didUpdateWidget(covariant MenuScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+
     final nextSlug = (widget.restaurantSlug?.trim().isNotEmpty == true)
         ? widget.restaurantSlug!.trim()
         : MenuApiService.activeRestaurantSlug;
     final nextSearch = widget.initialSearchQuery?.trim() ?? '';
+
     final slugChanged = nextSlug.isNotEmpty && nextSlug != _activeSlug;
     final searchChanged = nextSearch != _searchQuery;
     final categoryChanged =
@@ -264,6 +281,7 @@ class _MenuScreenState extends State<MenuScreen>
           _searchController.text = nextSearch;
         }
       });
+
       if (slugChanged) {
         _loadLiveMenu(slug: _activeSlug, clearExisting: true);
       }
@@ -291,7 +309,10 @@ class _MenuScreenState extends State<MenuScreen>
     widget.onCartUpdated?.call();
   }
 
-  Future<void> _loadLiveMenu({String? slug, bool clearExisting = false}) async {
+  Future<void> _loadLiveMenu({
+    String? slug,
+    bool clearExisting = false,
+  }) async {
     final targetSlug =
     (slug?.trim().isNotEmpty == true) ? slug!.trim() : _activeSlug;
 
@@ -312,6 +333,7 @@ class _MenuScreenState extends State<MenuScreen>
         slug: targetSlug,
         allowAutoResolve: targetSlug.isEmpty,
       );
+
       final data = response.data;
       final rest = data?.restaurant;
       final bool isOpen = rest?.isOpen ?? true;
@@ -389,6 +411,7 @@ class _MenuScreenState extends State<MenuScreen>
         _activeSlug = resolvedSlug;
         _restaurantTitle = resolvedTitle;
         _restaurantSubtitle = resolvedCity;
+
         final fetchedCover = resolveMediaUrl(
           (rest?.cover?.trim().isNotEmpty == true)
               ? rest!.cover!.trim()
@@ -397,13 +420,16 @@ class _MenuScreenState extends State<MenuScreen>
         final summaryCover = resolveMediaUrl(
           widget.restaurantSummary?.cover ?? widget.restaurantSummary?.logo,
         );
+
         _coverImage = (fetchedCover != null && fetchedCover.isNotEmpty)
             ? fetchedCover
             : summaryCover;
+
         if (rest?.rating?.avg != null) {
           _ratingAvg = rest!.rating!.avg;
           _ratingCount = rest.rating?.count ?? _ratingCount;
         }
+
         _deliveryFee = resolvedFee;
         _isRestaurantOpen = isOpen;
         _categories = loadedCategories;
@@ -441,7 +467,7 @@ class _MenuScreenState extends State<MenuScreen>
   }
 
   Future<void> _showReviewsSheet() async {
-    if (_activeSlug.isEmpty) return;
+    if (_activeSlug.trim().isEmpty) return;
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -681,6 +707,7 @@ class _MenuScreenState extends State<MenuScreen>
 
   List<MenuItem> get _filteredItems {
     final query = _searchQuery.trim().toLowerCase();
+
     if (query.isNotEmpty) {
       return _allItems.where((item) {
         return item._lowerTitle.contains(query) ||
@@ -688,13 +715,19 @@ class _MenuScreenState extends State<MenuScreen>
             item._lowerCategory.contains(query);
       }).toList();
     }
+
     if (_categories.isEmpty) return [];
+
     final safeIndex = _selectedCategoryIndex.clamp(0, _categories.length - 1);
     final selectedCategory = _categories[safeIndex];
+
     if (selectedCategory.toLowerCase() == 'popular') {
       return _allItems.where((item) => item.popular).toList();
     }
-    return _allItems.where((item) => item.category == selectedCategory).toList();
+
+    return _allItems
+        .where((item) => item.category == selectedCategory)
+        .toList();
   }
 
   String get _sectionHeading {
@@ -725,12 +758,15 @@ class _MenuScreenState extends State<MenuScreen>
   Future<void> _openCartScreen() async {
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => CartScreen(cart: _cart)),
+      MaterialPageRoute(
+        builder: (_) => CartScreen(cart: _cart),
+      ),
     );
     if (!mounted) return;
     setState(() {});
     _notifyCartChanged();
   }
+
   Future<void> _openItemDetails(MenuItem item) async {
     final addedQty = await showItemDetailsSheet(context, item);
     if (!mounted || addedQty == null || addedQty <= 0) return;
@@ -741,21 +777,26 @@ class _MenuScreenState extends State<MenuScreen>
     _notifyCartChanged();
   }
 
-
   Widget _buildCircleButton({
     required IconData icon,
     required VoidCallback onTap,
   }) {
     return Material(
       color: Colors.white,
-      shape: const CircleBorder(side: BorderSide(color: borderStone)),
+      shape: const CircleBorder(
+        side: BorderSide(color: borderStone),
+      ),
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: onTap,
         child: SizedBox(
           width: 40,
           height: 40,
-          child: Icon(icon, size: 18, color: darkCharcoal),
+          child: Icon(
+            icon,
+            size: 18,
+            color: darkCharcoal,
+          ),
         ),
       ),
     );
@@ -775,6 +816,7 @@ class _MenuScreenState extends State<MenuScreen>
           const Color(0xFFE0D9CE),
           _skeletonController.value,
         )!;
+
         return Container(
           width: width,
           height: height,
@@ -992,7 +1034,8 @@ class _MenuScreenState extends State<MenuScreen>
           onRefresh: () => _loadLiveMenu(slug: _activeSlug),
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(12, 10, 12, 24 + bottomInset),
+            // Extra bottom padding so the last row clears the pinned bottom bar & FAB
+            padding: EdgeInsets.fromLTRB(12, 10, 12, 140 + bottomInset),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1182,8 +1225,10 @@ class _MenuScreenState extends State<MenuScreen>
                     },
                     decoration: InputDecoration(
                       hintText: 'Search menu items...',
-                      hintStyle:
-                      const TextStyle(fontSize: 13, color: mutedText),
+                      hintStyle: const TextStyle(
+                        fontSize: 13,
+                        color: mutedText,
+                      ),
                       prefixIcon: const Icon(
                         Icons.search,
                         size: 19,
@@ -1200,7 +1245,9 @@ class _MenuScreenState extends State<MenuScreen>
                       )
                           : null,
                       border: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 13),
+                      contentPadding: const EdgeInsets.symmetric(
+                        vertical: 13,
+                      ),
                     ),
                   ),
                 ),
@@ -1217,7 +1264,9 @@ class _MenuScreenState extends State<MenuScreen>
                         return ChoiceChip(
                           selected: selected,
                           onSelected: (_) {
-                            setState(() => _selectedCategoryIndex = index);
+                            setState(() {
+                              _selectedCategoryIndex = index;
+                            });
                           },
                           label: Text(
                             _categories[index],
@@ -1265,7 +1314,9 @@ class _MenuScreenState extends State<MenuScreen>
                           ),
                           const SizedBox(height: 10),
                           ElevatedButton(
-                            onPressed: () => _loadLiveMenu(slug: _activeSlug),
+                            onPressed: () {
+                              _loadLiveMenu(slug: _activeSlug);
+                            },
                             style: ElevatedButton.styleFrom(
                               backgroundColor: primaryRed,
                               foregroundColor: Colors.white,
