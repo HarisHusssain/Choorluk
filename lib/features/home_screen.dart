@@ -50,7 +50,6 @@ class HomeScreenState extends State<HomeScreen> {
   List<RestaurantSummary> _restaurants = [];
   List<HomeSection> _homeSections = [];
   List<DishItemCard> _apiMostOrderedItems = [];
-  List<dynamic> _cuisines = [];
   List<CitySummary> _cities = [];
   String _locationLabel = '';
   String? _activeCity;
@@ -101,32 +100,6 @@ class HomeScreenState extends State<HomeScreen> {
         });
       }
     } catch (_) {}
-  }
-
-  String? _cuisineSlugOf(dynamic entry) {
-    if (entry is Map) {
-      final slug = entry['slug']?.toString().trim() ?? '';
-      return slug.isNotEmpty ? slug : null;
-    }
-    try {
-      final slug = (entry as dynamic).slug?.toString().trim() ?? '';
-      return slug.isNotEmpty ? slug : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  String _cuisineNameOf(dynamic entry) {
-    if (entry is Map) {
-      return (entry['name'] ?? entry['slug'] ?? '').toString().trim();
-    }
-    try {
-      return ((entry as dynamic).name ?? (entry as dynamic).slug ?? '')
-          .toString()
-          .trim();
-    } catch (_) {
-      return entry.toString();
-    }
   }
 
   Map<String, dynamic>? _seeAllMap(HomeSection section) {
@@ -197,13 +170,6 @@ class HomeScreenState extends State<HomeScreen> {
       }
 
       final apiCity = feed.city?.trim();
-      List<dynamic> parsedCuisines = const [];
-      try {
-        final rawCuisines = (feed as dynamic).cuisines;
-        if (rawCuisines is List) {
-          parsedCuisines = rawCuisines;
-        }
-      } catch (_) {}
 
       if (!mounted) return;
       setState(() {
@@ -212,9 +178,6 @@ class HomeScreenState extends State<HomeScreen> {
           if (_locationLabel.isEmpty) {
             _locationLabel = apiCity;
           }
-        }
-        if (parsedCuisines.isNotEmpty) {
-          _cuisines = parsedCuisines;
         }
         _homeSections = filteredSections;
         _apiMostOrderedItems = dynamicMostOrdered;
@@ -490,9 +453,8 @@ class HomeScreenState extends State<HomeScreen> {
     final seeAll = _seeAllMap(section);
     final endpoint = seeAll?['endpoint']?.toString().trim() ?? '';
     final rawParams = seeAll?['params'];
-    final Map<String, dynamic> params = rawParams is Map
-        ? Map<String, dynamic>.from(rawParams)
-        : const {};
+    final Map<String, dynamic> params =
+    rawParams is Map ? Map<String, dynamic>.from(rawParams) : const {};
 
     if (section.type == 'restaurants' || endpoint.contains('/restaurants')) {
       _openRestaurantsScreen(
@@ -653,8 +615,6 @@ class HomeScreenState extends State<HomeScreen> {
                     ),
                     children: [
                       _buildSearchBar(),
-                      const SizedBox(height: 10),
-                      _buildFilterChips(),
                       const SizedBox(height: 14),
                       _buildSectionHeading(
                         "Today's deals",
@@ -671,7 +631,7 @@ class HomeScreenState extends State<HomeScreen> {
                       ),
                       const SizedBox(height: 14),
                       _buildSectionHeading(
-                        'Popular near you',
+                        'Popular Restaurants ',
                         onSeeAll: popularSection != null
                             ? () => _onSeeAllSection(popularSection)
                             : _openRestaurantsScreen,
@@ -705,78 +665,6 @@ class HomeScreenState extends State<HomeScreen> {
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildFilterChips() {
-    final List<({String? slug, String label})> chips = [
-      (slug: null, label: 'For you'),
-      if (_cuisines.isNotEmpty)
-        ..._cuisines.map(
-              (c) => (slug: _cuisineSlugOf(c), label: _cuisineNameOf(c)),
-        )
-      else ...[
-        (slug: 'deals', label: 'Burger deals'),
-        (slug: 'shawarma', label: 'Shawarma'),
-        (slug: 'biryani-rice', label: 'Rice'),
-      ],
-    ];
-
-    return SizedBox(
-      height: 36,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: chips.length,
-        separatorBuilder: (_, _) =>
-        const SizedBox(width: ChoorlukSpacing.gutterSm),
-        itemBuilder: (context, index) {
-          final item = chips[index];
-          final isSelected = item.slug == null
-              ? _selectedCuisineSlug == null
-              : _selectedCuisineSlug == item.slug;
-
-          return AnimatedContainer(
-            duration: ChoorlukMotion.stateChangeDuration,
-            curve: ChoorlukMotion.stateChangeCurve,
-            decoration: BoxDecoration(
-              color: isSelected
-                  ? ChoorlukColors.brandEspresso
-                  : ChoorlukColors.lightSurfaceContainerLowest,
-              borderRadius: ChoorlukRadius.pillBorderRadius,
-              border: Border.all(
-                color: isSelected
-                    ? ChoorlukColors.brandEspresso
-                    : ChoorlukColors.lightOutlineVariant,
-              ),
-            ),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius: ChoorlukRadius.pillBorderRadius,
-                onTap: () {
-                  setState(() {
-                    _selectedCuisineSlug = item.slug;
-                  });
-                },
-                child: Align(
-                  alignment: Alignment.center,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    child: Text(
-                      item.label,
-                      style: ChoorlukTypography.labelMd(
-                        color: isSelected
-                            ? Colors.white
-                            : ChoorlukColors.brandEspresso,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
       ),
     );
   }
@@ -951,7 +839,7 @@ class HomeScreenState extends State<HomeScreen> {
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
             child: Text(
-              'See all',
+              'See All',
               style: ChoorlukTypography.labelLg(
                 color: ChoorlukColors.brandCrimson,
               ),
@@ -1045,7 +933,6 @@ class HomeScreenState extends State<HomeScreen> {
                       imagePathOrUrl: imageUrl,
                       fit: BoxFit.cover,
                     ),
-
                   ),
                 ),
                 Padding(
@@ -1121,20 +1008,6 @@ class HomeScreenState extends State<HomeScreen> {
           ),
         );
       },
-    );
-  }
-
-
-
-  Widget _restaurantFallback() {
-    return Container(
-      color: ChoorlukColors.lightSurfaceContainerLow,
-      alignment: Alignment.center,
-      child: const Icon(
-        Icons.storefront_rounded,
-        color: ChoorlukColors.brandCrimson,
-        size: 24,
-      ),
     );
   }
 
