@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 import 'package:delicious_stop/config/api_config.dart';
 import 'package:delicious_stop/services/local_orders_storage.dart';
 import 'package:delicious_stop/services/menu_api_services.dart';
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
 typedef OrderItemPayload = Map<String, dynamic>;
 
@@ -129,6 +129,7 @@ class OrderTimelineEntry {
 }
 
 class TrackedOrderItem {
+  final int itemId;
   final String name;
   final int qty;
   final int unitPrice;
@@ -136,6 +137,7 @@ class TrackedOrderItem {
   final String? note;
 
   const TrackedOrderItem({
+    this.itemId = 0,
     required this.name,
     required this.qty,
     required this.unitPrice,
@@ -144,7 +146,11 @@ class TrackedOrderItem {
   });
 
   factory TrackedOrderItem.fromJson(Map<String, dynamic> json) {
+    final parsedId = (json['item_id'] ?? json['menu_item_id'] ?? json['id']);
     return TrackedOrderItem(
+      itemId: parsedId is num
+          ? parsedId.toInt()
+          : (int.tryParse('${parsedId ?? ''}') ?? 0),
       name: json['name'] as String? ?? 'Item',
       qty: (json['qty'] as num?)?.toInt() ?? 1,
       unitPrice: (json['unit_price'] as num?)?.toInt() ?? 0,
@@ -269,10 +275,19 @@ class OrderApiService {
     for (final raw in items) {
       final rawSlug = raw['restaurant_slug']?.toString().trim() ?? '';
       final slug = rawSlug.isNotEmpty ? rawSlug : defaultSlug;
+      if (slug.isEmpty) continue;
+
+      final itemId = (raw['item_id'] as num?)?.toInt() ??
+          int.tryParse('${raw['item_id'] ?? ''}') ??
+          0;
+      final qty = (raw['qty'] as num?)?.toInt() ??
+          int.tryParse('${raw['qty'] ?? ''}') ??
+          0;
+      if (itemId <= 0 || qty <= 0) continue;
 
       final sanitizedItem = <String, dynamic>{
-        'item_id': raw['item_id'],
-        'qty': raw['qty'],
+        'item_id': itemId,
+        'qty': qty,
         if (raw['note'] != null && raw['note'].toString().trim().isNotEmpty)
           'note': raw['note'].toString().trim(),
       };
@@ -289,20 +304,21 @@ class OrderApiService {
     String? locationId,
   }) async {
     final grouped = groupItemsByRestaurant(items, fallbackSlug: restaurantSlug);
+    if (grouped.isEmpty) {
+      throw Exception('Your cart is empty or missing valid item IDs.');
+    }
+
     if (grouped.length > 1) {
-      return _quoteMultiRestaurant(
+      return quoteCheckout(
         type: type,
-        grouped: grouped,
-        useCheckoutEndpoint: false,
+        items: items,
+        restaurantSlug: restaurantSlug,
         locationId: locationId,
       );
     }
 
-    final singleSlug = grouped.keys.isNotEmpty
-        ? grouped.keys.first
-        : (restaurantSlug ?? MenuApiService.activeRestaurantSlug);
-    final sanitizedItems =
-    grouped.values.isNotEmpty ? grouped.values.first : items;
+    final singleSlug = grouped.keys.first;
+    final sanitizedItems = grouped.values.first;
 
     final uri = Uri.parse('${ApiConfig.baseUrl}/cart/quote');
     final body = {
@@ -311,10 +327,12 @@ class OrderApiService {
       'items': sanitizedItems,
     };
 
+    debugPrint('POST $uri -> ${jsonEncode(body)}');
+
     final response = await http
         .post(
       uri,
-      headers: {
+      headers: const {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
       },
@@ -348,118 +366,97 @@ class OrderApiService {
     String? locationId,
   }) async {
     final grouped = groupItemsByRestaurant(items, fallbackSlug: restaurantSlug);
-    if (grouped.length > 1) {
-      return _quoteMultiRestaurant(
-        type: type,
-        grouped: grouped,
-        useCheckoutEndpoint: true,
-        locationId: locationId,
-      );
+    if (grouped.isEmpty) {
+      throw Exception('Your cart is empty or missing valid item IDs.');
     }
 
-    final singleSlug = grouped.keys.isNotEmpty
-        ? grouped.keys.first
-        : (restaurantSlug ?? MenuApiService.activeRestaurantSlug);
-    final sanitizedItems =
-    grouped.values.isNotEmpty ? grouped.values.first : items;
+    final cartsPayload =[];
+    int count = 0;
+    for (final entry in grouped.entries) {
+    if (count >= 3) break;
+    cartsPayload.add({
+    'restaurant': entry.key,
+    'items': entry.value,
+    });
+    count++;
+    }
 
     final uri = Uri.parse('${ApiConfig.baseUrl}/checkouts/quote');
     final body = {
-      'restaurant': singleSlug,
-      'type': type.toLowerCase(),
-      'items': sanitizedItems,
+    'type': type.toLowerCase(),
+    'carts': cartsPayload,
     };
+
+    debugPrint('POST $uri -> ${jsonEncode(body)}');
 
     final response = await http
         .post(
-      uri,
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      },
-      body: jsonEncode(body),
+    uri,
+    headers: const {
+    'Content-Type': 'application/json',
+    'Accept': 'application/json',
+    },
+    body: jsonEncode(body),
     )
         .timeout(ApiConfig.requestTimeout);
 
-    if (response.statusCode == 404) {
-      return quoteCart(
-        type: type,
-        items: sanitizedItems,
-        restaurantSlug: singleSlug,
-        locationId: locationId,
-      );
+    if (response.statusCode == 404 && grouped.length == 1) {
+    return quoteCart(
+    type: type,
+    items: grouped.values.first,
+    restaurantSlug: grouped.keys.first,
+    locationId: locationId,
+    );
     }
 
     Map<String, dynamic> decoded = {};
     try {
-      decoded = jsonDecode(response.body) as Map<String, dynamic>;
+    decoded = jsonDecode(response.body) as Map<String, dynamic>;
     } catch (_) {
-      throw Exception('Something went wrong, please try again');
+    throw Exception('Something went wrong, please try again');
     }
 
     if (response.statusCode == 200) {
-      return CartQuoteResponse.fromJson(decoded);
-    } else if (response.statusCode == 422) {
-      final msg = decoded['message'] as String? ?? 'Invalid checkout quote';
-      throw Exception(msg);
-    } else if (response.statusCode == 429) {
-      throw Exception('429: Too many requests. Wait a few seconds and retry.');
-    } else {
-      throw Exception('Something went wrong, please try again');
+    final data = decoded['data'] as Map<String, dynamic>? ?? {};
+    if (data.containsKey('parts')) {
+    final rawParts = data['parts'] as List<dynamic>? ?? const [];
+    final lines = <CartQuoteLine>[];
+    String currency = data['currency'] as String? ?? 'PKR';
+
+    for (final rawPart in rawParts) {
+    if (rawPart is! Map<String, dynamic>) continue;
+    if (rawPart['currency'] is String) {
+    currency = rawPart['currency'] as String;
     }
-  }
-
-  static Future<CartQuoteResponse> _quoteMultiRestaurant({
-    required String type,
-    required Map<String, List<OrderItemPayload>> grouped,
-    required bool useCheckoutEndpoint,
-    String? locationId,
-  }) async {
-    final results = await Future.wait(
-      grouped.entries.map((entry) {
-        return useCheckoutEndpoint
-            ? quoteCheckout(
-          type: type,
-          items: entry.value,
-          restaurantSlug: entry.key,
-          locationId: locationId,
-        )
-            : quoteCart(
-          type: type,
-          items: entry.value,
-          restaurantSlug: entry.key,
-          locationId: locationId,
-        );
-      }),
-    );
-
-    bool allOk = true;
-    final List<String> allErrors = [];
-    final List<CartQuoteLine> allLines = [];
-    int totalSubtotal = 0;
-    int totalDeliveryFee = 0;
-    int grandTotal = 0;
-    String currency = 'PKR';
-
-    for (final res in results) {
-      if (!res.ok) allOk = false;
-      allErrors.addAll(res.errors);
-      allLines.addAll(res.lines);
-      totalSubtotal += res.subtotal;
-      totalDeliveryFee += res.deliveryFee;
-      grandTotal += res.total;
-      currency = res.currency;
+    final rawLines = rawPart['lines'] as List<dynamic>? ?? const [];
+    for (final rawLine in rawLines) {
+    if (rawLine is Map<String, dynamic>) {
+    lines.add(CartQuoteLine.fromJson(rawLine));
+    }
+    }
     }
 
     return CartQuoteResponse(
-      ok: allOk,
-      errors: allErrors,
-      currency: currency,
-      lines: allLines,
-      subtotal: totalSubtotal,
-      deliveryFee: totalDeliveryFee,
-      total: grandTotal,
+    ok: data['ok'] as bool? ?? false,
+    errors: (data['errors'] as List<dynamic>? ?? const [])
+        .map((e) => e.toString())
+        .toList(),
+    currency: currency,
+    lines: lines,
+    subtotal: (data['subtotal'] as num?)?.toInt() ?? 0,
+    deliveryFee: (data['delivery_fee'] as num?)?.toInt() ?? 0,
+    total: (data['total'] as num?)?.toInt() ?? 0,
     );
+    }
+    return CartQuoteResponse.fromJson(decoded);
+    } else if (response.statusCode == 422) {
+    final msg = decoded['message'] as String? ?? 'Invalid checkout quote';
+    throw Exception(msg);
+    } else if (response.statusCode == 429) {
+    throw Exception('429: Too many requests. Wait a few seconds and retry.');
+    } else {
+    throw Exception('Something went wrong, please try again');
+    }
   }
 
   static Future<PlaceOrderResponse> placeOrder({
@@ -475,6 +472,9 @@ class OrderApiService {
     String? restaurantName,
   }) async {
     final grouped = groupItemsByRestaurant(items, fallbackSlug: restaurantSlug);
+    if (grouped.isEmpty) {
+      throw Exception('Your cart is empty or missing valid item IDs.');
+    }
 
     if (grouped.length > 1) {
       return placeMultiRestaurantOrders(
@@ -489,12 +489,8 @@ class OrderApiService {
       );
     }
 
-    final singleSlug = grouped.keys.isNotEmpty
-        ? grouped.keys.first
-        : (restaurantSlug ?? MenuApiService.activeRestaurantSlug);
-    final sanitizedItems =
-    grouped.values.isNotEmpty ? grouped.values.first : items;
-
+    final singleSlug = grouped.keys.first;
+    final sanitizedItems = grouped.values.first;
     final uri = Uri.parse('${ApiConfig.baseUrl}/orders');
 
     final Map<String, dynamic> body = {
@@ -509,28 +505,22 @@ class OrderApiService {
     if (address != null && address.trim().isNotEmpty) {
       body['address'] = address.trim();
     }
-
     if (note != null && note.trim().isNotEmpty) {
       body['note'] = note.trim();
     }
 
-    debugPrint('=== CHOORLUK API REQUEST ===');
-    debugPrint('POST $uri');
-    debugPrint('BODY: ${jsonEncode(body)}');
+    debugPrint('POST $uri -> ${jsonEncode(body)}');
 
     final response = await http
         .post(
       uri,
-      headers: {
+      headers: const {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
       },
       body: jsonEncode(body),
     )
         .timeout(ApiConfig.requestTimeout);
-
-    debugPrint('=== CHOORLUK API RESPONSE (${response.statusCode}) ===');
-    debugPrint('BODY: ${response.body}');
 
     Map<String, dynamic> decoded = {};
     try {
@@ -541,7 +531,6 @@ class OrderApiService {
 
     if (response.statusCode == 201 || response.statusCode == 200) {
       final orderResult = PlaceOrderResponse.fromJson(decoded);
-
       final resolvedName = (restaurantName?.trim().isNotEmpty == true)
           ? restaurantName!.trim()
           : (singleSlug == MenuApiService.activeRestaurantSlug &&
@@ -560,7 +549,6 @@ class OrderApiService {
 
       await LocalOrdersStorage.saveOrder(savedOrder);
       await LocalOrdersStorage.setActiveSessionOrder(savedOrder);
-
       return orderResult;
     } else if (response.statusCode == 422) {
       final msg = decoded['message'] as String? ?? 'Validation error';
@@ -616,6 +604,71 @@ class OrderApiService {
     );
   }
 
+  static Future<OrderTrackingResponse> updateOrder({
+    required String code,
+    required String trackingToken,
+    required List<OrderItemPayload> items,
+    String? note,
+    String? restaurantSlug,
+  }) async {
+    final primaryCode = code.split(',').first.trim();
+    final grouped = groupItemsByRestaurant(items, fallbackSlug: restaurantSlug);
+    final sanitizedItems =
+    grouped.values.isNotEmpty ? grouped.values.first : items;
+
+    final uri = Uri.parse('${ApiConfig.baseUrl}/orders/$primaryCode').replace(
+      queryParameters: {
+        if (trackingToken.trim().isNotEmpty) 'token': trackingToken.trim(),
+      },
+    );
+
+    final Map<String, dynamic> body = {
+      if (trackingToken.trim().isNotEmpty) 'token': trackingToken.trim(),
+      'items': sanitizedItems,
+      if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+    };
+
+    debugPrint('PATCH $uri -> ${jsonEncode(body)}');
+
+    final response = await http
+        .patch(
+      uri,
+      headers: const {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: jsonEncode(body),
+    )
+        .timeout(ApiConfig.requestTimeout);
+
+    Map<String, dynamic> decoded = {};
+    try {
+      decoded = jsonDecode(response.body) as Map<String, dynamic>;
+    } catch (_) {
+      throw Exception('Something went wrong, please try again');
+    }
+
+    if (response.statusCode == 200 || response.statusCode == 201) {
+      if (decoded['data'] is Map<String, dynamic>) {
+        return OrderTrackingResponse.fromJson(decoded);
+      }
+      return fetchOrderTracking(
+        code: primaryCode,
+        trackingToken: trackingToken,
+      );
+    } else if (response.statusCode == 409 || response.statusCode == 422) {
+      final msg = decoded['message'] as String? ??
+          'This order can no longer be edited.';
+      throw Exception('$msg (${response.statusCode})');
+    } else if (response.statusCode == 429) {
+      throw Exception('429: Too many requests. Wait a few seconds and retry.');
+    } else {
+      throw Exception(
+        decoded['message'] as String? ?? 'Failed to update order.',
+      );
+    }
+  }
+
   static Future<OrderTrackingResponse> fetchOrderTracking({
     required String code,
     required String trackingToken,
@@ -627,11 +680,12 @@ class OrderApiService {
 
     final response = await http.get(
       uri,
-      headers: {'Accept': 'application/json'},
+      headers: const {'Accept': 'application/json'},
     ).timeout(ApiConfig.requestTimeout);
 
     debugPrint(
-        'POLL /orders/$primaryCode (${response.statusCode}): ${response.body}');
+      'POLL /orders/$primaryCode (${response.statusCode}): ${response.body}',
+    );
 
     if (response.statusCode == 200) {
       try {
@@ -672,7 +726,7 @@ class OrderApiService {
     final response = await http
         .post(
       uri,
-      headers: {
+      headers: const {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
       },

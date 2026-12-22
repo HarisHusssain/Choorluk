@@ -1,14 +1,21 @@
-import 'package:flutter/material.dart';
 import 'package:delicious_stop/features/menu_screen.dart';
 import 'package:delicious_stop/services/restaurant_api_service.dart';
+import 'package:delicious_stop/theme/choorluk_theme.dart';
+import 'package:flutter/material.dart';
 
 Future<int?> showItemDetailsSheet(BuildContext context, MenuItem item) {
   return showModalBottomSheet<int>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    barrierColor: Colors.black.withValues(alpha: 0.55),
-    builder: (context) => ItemDetailsSheet(item: item),
+    barrierColor: ChoorlukColors.brandEspresso.withValues(alpha: 0.55),
+    builder: (sheetContext) => Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
+      ),
+      child: ItemDetailsSheet(item: item),
+    ),
   );
 }
 
@@ -25,9 +32,6 @@ class ItemDetailsSheet extends StatefulWidget {
 }
 
 class _ItemDetailsSheetState extends State<ItemDetailsSheet> {
-  static const Color darkCharcoal = Color(0xFF1C1815);
-  static const Color primaryRed = Color(0xFFD81330);
-
   int _quantity = 1;
   List<DishItemCard> _relatedDishes = const [];
 
@@ -60,9 +64,13 @@ class _ItemDetailsSheetState extends State<ItemDetailsSheet> {
     Widget fallback() => Container(
       height: 250,
       width: double.infinity,
-      color: Colors.grey.shade200,
+      color: ChoorlukColors.lightSurfaceContainerLow,
       child: const Center(
-        child: Icon(Icons.fastfood, size: 48, color: primaryRed),
+        child: Icon(
+          Icons.fastfood,
+          size: 48,
+          color: ChoorlukColors.brandCrimson,
+        ),
       ),
     );
 
@@ -71,7 +79,7 @@ class _ItemDetailsSheetState extends State<ItemDetailsSheet> {
       return Container(
         height: 250,
         width: double.infinity,
-        color: const Color(0xFF14110F),
+        color: ChoorlukColors.brandEspresso,
         child: Image.network(
           trimmed,
           height: 250,
@@ -86,7 +94,7 @@ class _ItemDetailsSheetState extends State<ItemDetailsSheet> {
       return Container(
         height: 250,
         width: double.infinity,
-        color: const Color(0xFF14110F),
+        color: ChoorlukColors.brandEspresso,
         child: Image.asset(
           trimmed,
           height: 250,
@@ -100,13 +108,6 @@ class _ItemDetailsSheetState extends State<ItemDetailsSheet> {
     return fallback();
   }
 
-  String _formatPrice(int price) {
-    return price.toString().replaceAllMapped(
-      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-          (Match m) => '${m[1]},',
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
@@ -118,8 +119,10 @@ class _ItemDetailsSheetState extends State<ItemDetailsSheet> {
 
     return Container(
       decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        color: ChoorlukColors.lightSurfaceContainerLowest,
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(ChoorlukRadius.xl),
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: SafeArea(
@@ -141,12 +144,13 @@ class _ItemDetailsSheetState extends State<ItemDetailsSheet> {
                         width: 34,
                         height: 34,
                         decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.6),
+                          color: ChoorlukColors.brandEspresso
+                              .withValues(alpha: 0.72),
                           shape: BoxShape.circle,
                         ),
                         child: const Icon(
                           Icons.close,
-                          color: Colors.white,
+                          color: ChoorlukColors.lightOnPrimary,
                           size: 18,
                         ),
                       ),
@@ -161,38 +165,30 @@ class _ItemDetailsSheetState extends State<ItemDetailsSheet> {
                   children: [
                     Text(
                       item.title,
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900,
-                        color: darkCharcoal,
+                      style: ChoorlukTypography.headlineSm(
+                        color: ChoorlukColors.brandEspresso,
                       ),
                     ),
                     const SizedBox(height: 6),
                     Text(
                       detailsText,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        height: 1.4,
-                        color: Colors.grey.shade600,
+                      style: ChoorlukTypography.bodyMd(
+                        color: ChoorlukColors.lightOnSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      'Rs ${_formatPrice(item.price)}',
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                        color: primaryRed,
+                      ChoorlukTheme.formatPrice(item.price),
+                      style: ChoorlukTypography.titleLg(
+                        color: ChoorlukColors.brandCrimson,
                       ),
                     ),
                     if (_relatedDishes.isNotEmpty) ...[
                       const SizedBox(height: 14),
-                      const Text(
+                      Text(
                         'Pairs well with',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                          color: darkCharcoal,
+                        style: ChoorlukTypography.labelLg(
+                          color: ChoorlukColors.brandEspresso,
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -203,13 +199,14 @@ class _ItemDetailsSheetState extends State<ItemDetailsSheet> {
                             .take(2)
                             .map(
                               (rel) => Chip(
-                            backgroundColor: const Color(0xFFFAF8F5),
+                            backgroundColor: ChoorlukColors.brandAlabaster,
+                            side: const BorderSide(
+                              color: ChoorlukColors.lightOutlineVariant,
+                            ),
                             label: Text(
                               '${rel.name} · ${rel.currency} ${rel.price}',
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                                color: darkCharcoal,
+                              style: ChoorlukTypography.labelSm(
+                                color: ChoorlukColors.brandEspresso,
                               ),
                             ),
                           ),
@@ -220,7 +217,10 @@ class _ItemDetailsSheetState extends State<ItemDetailsSheet> {
                   ],
                 ),
               ),
-              Divider(height: 1, color: Colors.grey.shade200),
+              const Divider(
+                height: 1,
+                color: ChoorlukColors.lightOutlineVariant,
+              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
                 child: Row(
@@ -229,8 +229,8 @@ class _ItemDetailsSheetState extends State<ItemDetailsSheet> {
                       height: 46,
                       padding: const EdgeInsets.symmetric(horizontal: 6),
                       decoration: BoxDecoration(
-                        color: darkCharcoal,
-                        borderRadius: BorderRadius.circular(30),
+                        color: ChoorlukColors.brandEspresso,
+                        borderRadius: ChoorlukRadius.pillBorderRadius,
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -244,14 +244,17 @@ class _ItemDetailsSheetState extends State<ItemDetailsSheet> {
                               height: 34,
                               decoration: BoxDecoration(
                                 color: _quantity > 1
-                                    ? Colors.white
-                                    : Colors.white.withValues(alpha: 0.45),
+                                    ? ChoorlukColors
+                                    .lightSurfaceContainerLowest
+                                    : ChoorlukColors
+                                    .lightSurfaceContainerLowest
+                                    .withValues(alpha: 0.45),
                                 shape: BoxShape.circle,
                               ),
                               child: const Icon(
                                 Icons.remove,
                                 size: 16,
-                                color: darkCharcoal,
+                                color: ChoorlukColors.brandEspresso,
                               ),
                             ),
                           ),
@@ -259,10 +262,8 @@ class _ItemDetailsSheetState extends State<ItemDetailsSheet> {
                             padding: const EdgeInsets.symmetric(horizontal: 14),
                             child: Text(
                               '$_quantity',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 15,
+                              style: ChoorlukTypography.titleMd(
+                                color: ChoorlukColors.lightOnPrimary,
                               ),
                             ),
                           ),
@@ -272,13 +273,13 @@ class _ItemDetailsSheetState extends State<ItemDetailsSheet> {
                               width: 34,
                               height: 34,
                               decoration: const BoxDecoration(
-                                color: Colors.white,
+                                color: ChoorlukColors.lightSurfaceContainerLowest,
                                 shape: BoxShape.circle,
                               ),
                               child: const Icon(
                                 Icons.add,
                                 size: 16,
-                                color: darkCharcoal,
+                                color: ChoorlukColors.brandEspresso,
                               ),
                             ),
                           ),
@@ -291,19 +292,18 @@ class _ItemDetailsSheetState extends State<ItemDetailsSheet> {
                         height: 46,
                         child: ElevatedButton(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: primaryRed,
-                            foregroundColor: Colors.white,
+                            backgroundColor: ChoorlukColors.brandCrimson,
+                            foregroundColor: ChoorlukColors.lightOnPrimary,
                             elevation: 0,
                             shape: const StadiumBorder(),
                           ),
                           onPressed: () {
                             Navigator.pop<int>(context, _quantity);
                           },
-                          child: const Text(
+                          child: Text(
                             'Add to cart',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
+                            style: ChoorlukTypography.labelLg(
+                              color: ChoorlukColors.lightOnPrimary,
                             ),
                           ),
                         ),

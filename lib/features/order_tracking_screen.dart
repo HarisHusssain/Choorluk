@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui' show FontFeature;
+import 'package:delicious_stop/features/cart_screen.dart';
 import 'package:delicious_stop/features/main_navigation_screen.dart';
+import 'package:delicious_stop/features/menu_screen.dart';
 import 'package:delicious_stop/services/local_orders_storage.dart';
 import 'package:delicious_stop/services/menu_api_services.dart';
 import 'package:delicious_stop/services/order_api_service.dart';
@@ -79,7 +80,6 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
   static const Color greenText = Color(0xFF2E8B57);
   static const Duration _pollInterval = Duration(seconds: 10);
 
-  // Keeps observed step timestamps alive while navigating within the app session.
   static final Map<String, Map<String, DateTime>> _sessionStepTimestamps = {};
 
   final TextEditingController _trackIdController = TextEditingController();
@@ -91,6 +91,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
   bool _showTokenField = false;
   bool _showReceiptExpanded = false;
   bool _reviewSubmitted = false;
+  bool _isSavingEdit = false;
 
   Map<String, DateTime> _stepTimestamps = {};
 
@@ -158,7 +159,6 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
     return s;
   }
 
-  /// Records the first time each step is observed (pass [at] once the API sends server timestamps).
   void _recordStepTime(String? status, {DateTime? at}) {
     if (_activeOrderId.isEmpty) return;
     final key = _canonicalStepKey(status);
@@ -339,7 +339,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
   }
 
   void _onEditOrderPressed() {
-    if (!_canEditOrder) {
+    if (!_canEditOrder || _isSavingEdit) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -357,7 +357,14 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
       return;
     }
 
-    final hasItems = _tracking != null && _tracking!.items.isNotEmpty;
+    final tracking = _tracking;
+    final hasItems = tracking != null && tracking.items.isNotEmpty;
+    final slug = (tracking?.restaurantSlug ?? MenuApiService.activeRestaurantSlug)
+        .trim();
+    final restName =
+    (tracking?.restaurantName ?? MenuApiService.activeRestaurantName)
+        .trim();
+    final fee = tracking?.deliveryFee ?? 0;
 
     showModalBottomSheet(
       context: context,
@@ -424,13 +431,11 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
                 decoration: BoxDecoration(
                   color: ChoorlukColors.lightSurfaceContainerLowest,
                   borderRadius: ChoorlukRadius.cardBorderRadius,
-                  border: Border.all(
-                    color: ChoorlukColors.lightOutlineVariant,
-                  ),
+                  border: Border.all(color: ChoorlukColors.lightOutlineVariant),
                 ),
                 child: hasItems
                     ? Column(
-                  children: _tracking!.items
+                  children: tracking.items
                       .map(
                         (item) => Padding(
                       padding: const EdgeInsets.only(bottom: 6),
@@ -464,54 +469,122 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
                   ),
                 ),
               ),
-              const SizedBox(height: 10),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: softRoseBg,
-                  borderRadius: ChoorlukRadius.cardBorderRadius,
-                  border: Border.all(
-                    color: ChoorlukColors.brandCrimson.withValues(alpha: 0.22),
-                  ),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(
-                      Icons.info_outline_rounded,
-                      size: 16,
-                      color: ChoorlukColors.brandCrimson,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Edit action UI is ready. Connect CartScreen and your backend update endpoint via onEditOrder to save changes live.',
-                        style: ChoorlukTypography.bodySm(
-                          color: ChoorlukColors.brandEspresso,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
               const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                height: 46,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: ChoorlukColors.brandEspresso,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: const StadiumBorder(),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: ChoorlukColors.brandEspresso,
+                        side: const BorderSide(
+                          color: ChoorlukColors.lightOutlineVariant,
+                        ),
+                        minimumSize: const Size(0, 46),
+                        shape: const StadiumBorder(),
+                      ),
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Close'),
+                    ),
                   ),
-                  onPressed: () => Navigator.pop(ctx),
-                  child: Text(
-                    'Close',
-                    style: ChoorlukTypography.labelLg(color: Colors.white),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: ElevatedButton.icon(
+                      icon: const Icon(Icons.shopping_bag_outlined, size: 18),
+                      label: const Text('Edit in cart'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: ChoorlukColors.brandCrimson,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        minimumSize: const Size(0, 46),
+                        shape: const StadiumBorder(),
+                      ),
+                      onPressed: () async {
+                        Navigator.pop(ctx);
+                        if (!mounted) return;
+
+                        final editableCart = <MenuItem, int>{};
+                        if (tracking != null) {
+                          for (var i = 0; i < tracking.items.length; i++) {
+                            final tItem = tracking.items[i];
+                            final idPart = tItem.itemId > 0 ? tItem.itemId : i;
+                            final menuItem = MenuItem(
+                              id: '${slug}_$idPart',
+                              title: tItem.name,
+                              subtitle: tItem.note ?? '',
+                              price: tItem.unitPrice,
+                              category: 'Order',
+                              imagePath: '',
+                              restaurantSlug: slug,
+                              restaurantName: restName,
+                              restaurantDeliveryFee: fee,
+                            );
+                            editableCart[menuItem] = tItem.qty;
+                          }
+                        }
+
+                        final updatedItems =
+                        await Navigator.push<List<OrderItemPayload>>(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => CartScreen(
+                              cart: editableCart,
+                              editingOrderCode: _activeOrderId,
+                              editingTrackingToken: _activeTrackingToken,
+                            ),
+                          ),
+                        );
+
+                        if (updatedItems == null ||
+                            updatedItems.isEmpty ||
+                            !mounted) {
+                          return;
+                        }
+
+                        setState(() => _isSavingEdit = true);
+                        try {
+                          final updatedTracking =
+                          await OrderApiService.updateOrder(
+                            code: _activeOrderId,
+                            trackingToken: _activeTrackingToken,
+                            items: updatedItems,
+                            restaurantSlug: slug,
+                          );
+                          if (!mounted) return;
+                          setState(() {
+                            _tracking = updatedTracking;
+                            _error = null;
+                            _recordStepTime(updatedTracking.status);
+                          });
+                          ScaffoldMessenger.of(context)
+                            ..hideCurrentSnackBar()
+                            ..showSnackBar(
+                              const SnackBar(content: Text('Order updated.')),
+                            );
+                        } catch (e) {
+                          if (!mounted) return;
+                          final msg = e
+                              .toString()
+                              .replaceFirst('Exception: ', '');
+                          if (msg.contains('409') || msg.contains('422')) {
+                            await _fetchStatus();
+                          }
+                          if (!mounted) return;
+                          ScaffoldMessenger.of(context)
+                            ..hideCurrentSnackBar()
+                            ..showSnackBar(
+                              SnackBar(
+                                content: Text(msg),
+                                backgroundColor: ChoorlukColors.brandCrimson,
+                              ),
+                            );
+                        } finally {
+                          if (mounted) setState(() => _isSavingEdit = false);
+                        }
+                      },
+                    ),
                   ),
-                ),
+                ],
               ),
             ],
           ),
@@ -809,7 +882,10 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
                     overflow: TextOverflow.ellipsis,
                     style: ChoorlukTypography.titleMd(
                       color: ChoorlukColors.brandEspresso,
-                    ).copyWith(fontSize: 13.5, fontWeight: FontWeight.w800),
+                    ).copyWith(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                   const SizedBox(height: 1),
                   Text(
@@ -825,9 +901,18 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
             ),
             const SizedBox(width: 8),
             ElevatedButton.icon(
-              onPressed: _onEditOrderPressed,
-              icon: const Icon(Icons.edit_outlined, size: 15),
-              label: const Text('Edit'),
+              onPressed: _isSavingEdit ? null : _onEditOrderPressed,
+              icon: _isSavingEdit
+                  ? const SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              )
+                  : const Icon(Icons.edit_outlined, size: 15),
+              label: Text(_isSavingEdit ? 'Saving' : 'Edit'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: ChoorlukColors.brandCrimson,
                 foregroundColor: ChoorlukColors.lightOnPrimary,
@@ -853,9 +938,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
         decoration: BoxDecoration(
           color: ChoorlukColors.lightSurfaceContainerLow,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: ChoorlukColors.lightOutlineVariant,
-          ),
+          border: Border.all(color: ChoorlukColors.lightOutlineVariant),
         ),
         child: Row(
           children: [
@@ -939,16 +1022,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
         orderCode: _activeOrderId,
         trackingToken: _activeTrackingToken,
         restaurantName: restaurantTitle,
-        onSubmitted: () {
-          setState(() {
-            _reviewSubmitted = true;
-          });
-        },
-        onSkip: () {
-          setState(() {
-            _reviewSubmitted = true;
-          });
-        },
+        onSubmitted: () => setState(() => _reviewSubmitted = true),
+        onSkip: () => setState(() => _reviewSubmitted = true),
       );
     }
 
@@ -1419,7 +1494,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
                                   hintText:
                                   'Tracking token (optional if saved locally)',
                                   hintStyle: ChoorlukTypography.bodySm(
-                                    color: ChoorlukColors.lightOnSurfaceVariant,
+                                    color: ChoorlukColors
+                                        .lightOnSurfaceVariant,
                                   ),
                                   filled: true,
                                   fillColor: ChoorlukColors.brandAlabaster,
@@ -1431,14 +1507,16 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
                                     borderRadius:
                                     ChoorlukRadius.inputBorderRadius,
                                     borderSide: const BorderSide(
-                                      color: ChoorlukColors.lightOutlineVariant,
+                                      color: ChoorlukColors
+                                          .lightOutlineVariant,
                                     ),
                                   ),
                                   enabledBorder: OutlineInputBorder(
                                     borderRadius:
                                     ChoorlukRadius.inputBorderRadius,
                                     borderSide: const BorderSide(
-                                      color: ChoorlukColors.lightOutlineVariant,
+                                      color: ChoorlukColors
+                                          .lightOutlineVariant,
                                     ),
                                   ),
                                   focusedBorder: OutlineInputBorder(
@@ -1493,7 +1571,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
                                 child: Text(
                                   _tracking!.restaurantPhone!,
                                   style: ChoorlukTypography.bodySm(
-                                    color: ChoorlukColors.lightOnSurfaceVariant,
+                                    color: ChoorlukColors
+                                        .lightOnSurfaceVariant,
                                   ),
                                 ),
                               ),
@@ -1872,8 +1951,7 @@ class _CompletedOrderReviewsScreenState
                             children: [
                               Text(
                                 _totalReviews > 0
-                                    ? _averageRating
-                                    .toStringAsFixed(1)
+                                    ? _averageRating.toStringAsFixed(1)
                                     : '0.0',
                                 style: ChoorlukTypography.headlineLg(
                                   color: ChoorlukColors.brandEspresso,
@@ -1991,8 +2069,8 @@ class _CompletedOrderReviewsScreenState
                                 .lightSurfaceContainerLowest,
                             borderRadius: BorderRadius.circular(18),
                             border: Border.all(
-                              color:
-                              ChoorlukColors.lightOutlineVariant,
+                              color: ChoorlukColors
+                                  .lightOutlineVariant,
                             ),
                           ),
                           child: Text(
@@ -2188,10 +2266,7 @@ class _RiderLiveMapCardState extends State<RiderLiveMapCard> {
         children: [
           FlutterMap(
             mapController: _mapController,
-            options: MapOptions(
-              initialCenter: riderPoint,
-              initialZoom: 15,
-            ),
+            options: MapOptions(initialCenter: riderPoint, initialZoom: 15),
             children: [
               TileLayer(
                 urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -2284,9 +2359,8 @@ class _ChoorlukOrderStepper extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
             decoration: BoxDecoration(
-              color: isActive
-                  ? ChoorlukColors.brandAlabaster
-                  : Colors.transparent,
+              color:
+              isActive ? ChoorlukColors.brandAlabaster : Colors.transparent,
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
                 color: isActive
@@ -2303,10 +2377,7 @@ class _ChoorlukOrderStepper extends StatelessWidget {
                   child: Column(
                     children: [
                       const SizedBox(height: 6),
-                      _StepNode(
-                        isCompleted: isCompleted,
-                        isActive: isActive,
-                      ),
+                      _StepNode(isCompleted: isCompleted, isActive: isActive),
                       if (!isLast) ...[
                         const SizedBox(height: 2),
                         Expanded(
@@ -2328,10 +2399,7 @@ class _ChoorlukOrderStepper extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Padding(
-                    padding: EdgeInsets.only(
-                      top: 6,
-                      bottom: isLast ? 6 : 10,
-                    ),
+                    padding: EdgeInsets.only(top: 6, bottom: isLast ? 6 : 10),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -2354,10 +2422,7 @@ class _ChoorlukOrderStepper extends StatelessWidget {
                                 step.subtitle,
                                 style: ChoorlukTypography.bodySm(
                                   color: subtitleColor,
-                                ).copyWith(
-                                  fontSize: 12,
-                                  height: 1.2,
-                                ),
+                                ).copyWith(fontSize: 12, height: 1.2),
                               ),
                             ],
                           ),
@@ -2390,9 +2455,7 @@ class _ChoorlukOrderStepper extends StatelessWidget {
                               ).copyWith(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
+                                fontFeatures: const [FontFeature.tabularFigures()],
                               ),
                             ),
                           ),
@@ -2414,10 +2477,7 @@ class _StepNode extends StatelessWidget {
   final bool isCompleted;
   final bool isActive;
 
-  const _StepNode({
-    required this.isCompleted,
-    required this.isActive,
-  });
+  const _StepNode({required this.isCompleted, required this.isActive});
 
   @override
   Widget build(BuildContext context) {
@@ -2434,10 +2494,7 @@ class _StepNode extends StatelessWidget {
           width: 7,
           height: 7,
           child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              shape: BoxShape.circle,
-            ),
+            decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle),
           ),
         ),
       );

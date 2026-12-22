@@ -126,7 +126,7 @@ class ChoorlukShadows {
 
   static const List<BoxShadow> floatingBar = [
     BoxShadow(
-      color: Color(0x381C1714), // rgba(28, 23, 20, 0.22)
+      color: Color(0x381C1714),
       blurRadius: 25,
       spreadRadius: -5,
       offset: Offset(0, 10),
@@ -390,7 +390,7 @@ class ChoorlukTheme {
             vertical: 14,
           ),
           textStyle: ChoorlukTypography.labelLg(
-            color: ChoorlukColors.lightOnBackground,
+            color: ChoorlukColors.lightOnPrimary,
           ),
           shape: const StadiumBorder(),
         ),
@@ -407,7 +407,7 @@ class ChoorlukTheme {
             vertical: 12,
           ),
           textStyle: ChoorlukTypography.labelLg(
-            color: ChoorlukColors.lightOnPrimary,
+            color: ChoorlukColors.lightOnBackground,
           ),
           shape: const StadiumBorder(),
         ),
@@ -419,7 +419,7 @@ class ChoorlukTheme {
           color: ChoorlukColors.lightOnBackground,
         ),
         secondaryLabelStyle: ChoorlukTypography.labelLg(
-          color: Colors.white,
+          color: ChoorlukColors.lightOnPrimary,
         ),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         shape: const StadiumBorder(
@@ -468,7 +468,9 @@ class ChoorlukTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: ChoorlukColors.brandEspresso,
-        contentTextStyle: ChoorlukTypography.labelLg(color: Colors.white),
+        contentTextStyle: ChoorlukTypography.labelLg(
+          color: ChoorlukColors.lightOnPrimary,
+        ),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
           borderRadius: ChoorlukRadius.cardBorderRadius,
@@ -521,19 +523,23 @@ class ChoorlukTheme {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: ChoorlukColors.brandCrimson,
-          foregroundColor: Colors.white,
+          foregroundColor: ChoorlukColors.lightOnPrimary,
           elevation: 0,
           padding: const EdgeInsets.symmetric(
             horizontal: ChoorlukSpacing.gutterLg,
             vertical: 14,
           ),
-          textStyle: ChoorlukTypography.labelLg(color: Colors.white),
+          textStyle: ChoorlukTypography.labelLg(
+            color: ChoorlukColors.lightOnPrimary,
+          ),
           shape: const StadiumBorder(),
         ),
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: ChoorlukColors.brandEspresso,
-        contentTextStyle: ChoorlukTypography.labelLg(color: Colors.white),
+        contentTextStyle: ChoorlukTypography.labelLg(
+          color: ChoorlukColors.lightOnPrimary,
+        ),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
           borderRadius: ChoorlukRadius.cardBorderRadius,

@@ -62,12 +62,18 @@ class CartScreen extends StatefulWidget {
   final Map<MenuItem, int> cart;
   final VoidCallback? onBack;
   final VoidCallback? onCartChanged;
+  final String? editingOrderCode;
+  final String? editingTrackingToken;
+  final List<OrderItemPayload>? initialEditingPayload;
 
   const CartScreen({
     super.key,
     required this.cart,
     this.onBack,
     this.onCartChanged,
+    this.editingOrderCode,
+    this.editingTrackingToken,
+    this.initialEditingPayload,
   });
 
   @override
@@ -99,6 +105,10 @@ class _CartScreenState extends State<CartScreen> {
   bool _isQuoting = false;
   CartQuoteResponse? _quote;
   String? _quoteError;
+
+  bool get _isEditingOrder =>
+      widget.editingOrderCode != null &&
+          widget.editingOrderCode!.trim().isNotEmpty;
 
   String _slugForItem(MenuItem item) {
     if (item.restaurantSlug.trim().isNotEmpty) {
@@ -271,6 +281,7 @@ class _CartScreenState extends State<CartScreen> {
   }
 
   void _persistCart() {
+    if (_isEditingOrder) return;
     LocalCartStorage.saveCart(widget.cart);
     widget.onCartChanged?.call();
   }
@@ -409,9 +420,11 @@ class _CartScreenState extends State<CartScreen> {
         : (MenuApiService.activeRestaurantCity.trim().isNotEmpty
         ? MenuApiService.activeRestaurantCity.trim()
         : _selectedBranch.name);
-    final subtitle = groups.length > 1
+    final subtitle = _isEditingOrder
+        ? 'Editing ${widget.editingOrderCode!.trim()} · $cityText'
+        : (groups.length > 1
         ? '${groups.length} of $maxRestaurantsPerOrder restaurants · $cityText'
-        : (groups.length == 1 ? groups.first.name : cityText);
+        : (groups.length == 1 ? groups.first.name : cityText));
 
     return Container(
       height: 57,
@@ -421,10 +434,7 @@ class _CartScreenState extends State<CartScreen> {
           Material(
             color: surfaceWhite,
             shape: const CircleBorder(
-              side: BorderSide(
-                color: borderDivider,
-                width: 1,
-              ),
+              side: BorderSide(color: borderDivider, width: 1),
             ),
             child: InkWell(
               customBorder: const CircleBorder(),
@@ -433,11 +443,7 @@ class _CartScreenState extends State<CartScreen> {
                 width: 44,
                 height: 44,
                 child: Center(
-                  child: Icon(
-                    Icons.arrow_back,
-                    size: 18,
-                    color: primaryText,
-                  ),
+                  child: Icon(Icons.arrow_back, size: 18, color: primaryText),
                 ),
               ),
             ),
@@ -448,11 +454,11 @@ class _CartScreenState extends State<CartScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Your cart',
+                Text(
+                  _isEditingOrder ? 'Edit order' : 'Your cart',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontFamily: _fontFamily,
                     fontSize: 21,
                     height: 25 / 21,
@@ -532,11 +538,7 @@ class _CartScreenState extends State<CartScreen> {
         children: [
           Row(
             children: [
-              const Icon(
-                Icons.storefront_outlined,
-                size: 18,
-                color: brandRed,
-              ),
+              const Icon(Icons.storefront_outlined, size: 18, color: brandRed),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -573,12 +575,7 @@ class _CartScreenState extends State<CartScreen> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _buildItemThumb(
-                    item,
-                    size: 68,
-                    radius: 14,
-                    opacity: 1.0,
-                  ),
+                  _buildItemThumb(item, size: 68, radius: 14, opacity: 1.0),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -632,15 +629,11 @@ class _CartScreenState extends State<CartScreen> {
                             fillColor: softFieldBg,
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(
-                                color: borderDivider,
-                              ),
+                              borderSide: const BorderSide(color: borderDivider),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(
-                                color: brandRed,
-                              ),
+                              borderSide: const BorderSide(color: brandRed),
                             ),
                           ),
                         ),
@@ -759,21 +752,14 @@ class _CartScreenState extends State<CartScreen> {
       decoration: BoxDecoration(
         color: errorBannerBg,
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(
-          color: brandRed.withValues(alpha: 0.25),
-          width: 1,
-        ),
+        border: Border.all(color: brandRed.withValues(alpha: 0.25), width: 1),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Padding(
             padding: EdgeInsets.only(top: 1),
-            child: Icon(
-              Icons.error_outline,
-              size: 19,
-              color: brandRed,
-            ),
+            child: Icon(Icons.error_outline, size: 19, color: brandRed),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -815,20 +801,12 @@ class _CartScreenState extends State<CartScreen> {
       decoration: BoxDecoration(
         color: surfaceWhite,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: borderDivider,
-          width: 1,
-        ),
+        border: Border.all(color: borderDivider, width: 1),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          _buildItemThumb(
-            item,
-            size: 56,
-            radius: 10,
-            opacity: 0.56,
-          ),
+          _buildItemThumb(item, size: 56, radius: 10, opacity: 0.56),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -917,11 +895,7 @@ class _CartScreenState extends State<CartScreen> {
                 ),
               ),
               SizedBox(width: 8),
-              Icon(
-                Icons.chevron_right,
-                size: 15,
-                color: surfaceWhite,
-              ),
+              Icon(Icons.chevron_right, size: 15, color: surfaceWhite),
             ],
           ),
         ),
@@ -1006,7 +980,9 @@ class _CartScreenState extends State<CartScreen> {
                   borderRadius: BorderRadius.circular(15),
                 ),
               ),
-              onPressed: canCheckout ? _proceedToCheckout : null,
+              onPressed: canCheckout
+                  ? (_isEditingOrder ? _saveEditedOrder : _proceedToCheckout)
+                  : null,
               child: _isQuoting
                   ? const SizedBox(
                 width: 20,
@@ -1016,9 +992,11 @@ class _CartScreenState extends State<CartScreen> {
                   color: surfaceWhite,
                 ),
               )
-                  : const Text(
-                'Continue to checkout',
-                style: TextStyle(
+                  : Text(
+                _isEditingOrder
+                    ? 'Save order changes'
+                    : 'Continue to checkout',
+                style: const TextStyle(
                   fontFamily: _fontFamily,
                   fontSize: 14,
                   height: 18 / 14,
@@ -1105,11 +1083,7 @@ class _CartScreenState extends State<CartScreen> {
       opacity: opacity,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(radius),
-        child: SizedBox(
-          width: size,
-          height: size,
-          child: imageWidget,
-        ),
+        child: SizedBox(width: size, height: size, child: imageWidget),
       ),
     );
   }
@@ -1156,11 +1130,7 @@ class _CartScreenState extends State<CartScreen> {
                 shape: BoxShape.circle,
               ),
               alignment: Alignment.center,
-              child: const Icon(
-                Icons.remove,
-                size: 14,
-                color: primaryText,
-              ),
+              child: const Icon(Icons.remove, size: 14, color: primaryText),
             ),
           ),
           Padding(
@@ -1185,11 +1155,7 @@ class _CartScreenState extends State<CartScreen> {
                 shape: BoxShape.circle,
               ),
               alignment: Alignment.center,
-              child: const Icon(
-                Icons.add,
-                size: 14,
-                color: primaryText,
-              ),
+              child: const Icon(Icons.add, size: 14, color: primaryText),
             ),
           ),
         ],
@@ -1227,6 +1193,46 @@ class _CartScreenState extends State<CartScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _saveEditedOrder() async {
+    final payloadItems = _buildPayloadItems();
+    if (payloadItems.isEmpty) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            backgroundColor: brandRed,
+            content: Text('Keep at least 1 valid item in the order.'),
+          ),
+        );
+      return;
+    }
+
+    if (_restaurantGroups.length <= 1) {
+      await _refreshQuote();
+      if (!mounted) return;
+    }
+
+    if (_quoteError != null || (_quote != null && !_quote!.ok)) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            backgroundColor: brandRed,
+            content: Text(
+              _quoteError ??
+                  (_quote!.errors.isNotEmpty
+                      ? _quote!.errors.join(' • ')
+                      : 'Updated cart could not be quoted.'),
+            ),
+          ),
+        );
+      return;
+    }
+
+    if (!mounted) return;
+    Navigator.pop<List<OrderItemPayload>>(context, payloadItems);
   }
 
   Future<void> _proceedToCheckout() async {
@@ -1391,19 +1397,15 @@ class _CartScreenState extends State<CartScreen> {
     for (final k in staleKeys) {
       _noteControllers.remove(k)?.dispose();
     }
-    for (final item in widget.cart.keys) {
-      _noteControllers.putIfAbsent(
-        _itemControllerKey(item),
-            () => TextEditingController(),
-      );
+    for (final entry in widget.cart.entries) {
+      final key = _itemControllerKey(entry.key);
+      _noteControllers.putIfAbsent(key, () => TextEditingController());
     }
   }
 
   void _updateQuantity(MenuItem item, int delta) {
     final current = widget.cart[item] ?? 0;
-    if (delta < 0 && current <= 1) {
-      return;
-    }
+    if (delta < 0 && current <= 1) return;
 
     if (delta > 0) {
       final targetKey = _restaurantKeyForItem(item);
@@ -1425,9 +1427,7 @@ class _CartScreenState extends State<CartScreen> {
     }
 
     final next = current + delta;
-    if (next <= 0) {
-      return;
-    }
+    if (next <= 0) return;
 
     setState(() {
       widget.cart[item] = next;

@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+
+import 'package:delicious_stop/config/api_config.dart';
+import 'package:delicious_stop/theme/choorluk_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
@@ -39,9 +42,6 @@ class LocationPickerScreen extends StatefulWidget {
 }
 
 class _LocationPickerScreenState extends State<LocationPickerScreen> {
-  static const Color darkCharcoal = Color(0xFF1C1815);
-  static const Color primaryRed = Color(0xFFD81330);
-
   final List<DeliveryZone> _allowedZones = const [
     DeliveryZone(
       name: 'University Town & Tehkal',
@@ -72,7 +72,6 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
   bool _isResolvingAddress = false;
   bool _isLocatingMe = false;
 
-  // Search bar state
   bool _isSearchingPlaces = false;
   List<_PlaceSearchResult> _searchResults = const [];
 
@@ -187,9 +186,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
         });
         return;
       }
-    } catch (_) {
-      // Fallback to coordinates if offline or rate-limited
-    }
+    } catch (_) {}
 
     if (!mounted) return;
     setState(() {
@@ -276,9 +273,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
         });
         return;
       }
-    } catch (_) {
-      // Ignore network error and clear loading spinner
-    }
+    } catch (_) {}
 
     if (!mounted) return;
     setState(() {
@@ -403,8 +398,8 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
         point: zone.center,
         radius: zone.radiusMeters,
         useRadiusInMeter: true,
-        color: primaryRed.withValues(alpha: 0.12),
-        borderColor: primaryRed,
+        color: ChoorlukColors.brandCrimson.withValues(alpha: 0.12),
+        borderColor: ChoorlukColors.brandCrimson,
         borderStrokeWidth: 2,
       );
     }).toList();
@@ -432,7 +427,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
             children: [
               TileLayer(
                 urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'com.example.delicious_stop',
+                userAgentPackageName: ApiConfig.osmUserAgent,
                 errorTileCallback: (tile, error, stackTrace) {
                   debugPrint('Tile load error: $error');
                 },
@@ -449,12 +444,16 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                       height: 24,
                       child: Container(
                         decoration: BoxDecoration(
-                          color: const Color(0xFF1A73E8),
+                          color: ChoorlukColors.lightTertiary,
                           shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 3),
+                          border: Border.all(
+                            color: ChoorlukColors.lightSurfaceContainerLowest,
+                            width: 3,
+                          ),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.25),
+                              color: ChoorlukColors.brandEspresso
+                                  .withValues(alpha: 0.25),
                               blurRadius: 6,
                             ),
                           ],
@@ -473,22 +472,18 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
               ),
             ],
           ),
-
-          // Fixed Center Delivery Pin
           const IgnorePointer(
             child: Center(
               child: Padding(
                 padding: EdgeInsets.only(bottom: 36),
                 child: Icon(
                   Icons.location_on,
-                  color: primaryRed,
+                  color: ChoorlukColors.brandCrimson,
                   size: 44,
                 ),
               ),
             ),
           ),
-
-          // Top Back Button, Always-Visible Search Bar & Suggestions
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -503,12 +498,15 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                           width: 46,
                           height: 46,
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: ChoorlukColors.lightSurfaceContainerLowest,
                             shape: BoxShape.circle,
-                            border: Border.all(color: Colors.grey.shade300),
+                            border: Border.all(
+                              color: ChoorlukColors.lightOutlineVariant,
+                            ),
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.08),
+                                color: ChoorlukColors.brandEspresso
+                                    .withValues(alpha: 0.08),
                                 blurRadius: 8,
                                 offset: const Offset(0, 2),
                               ),
@@ -517,7 +515,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                           child: const Icon(
                             Icons.arrow_back_ios_new,
                             size: 16,
-                            color: darkCharcoal,
+                            color: ChoorlukColors.brandEspresso,
                           ),
                         ),
                       ),
@@ -527,12 +525,15 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                           height: 48,
                           padding: const EdgeInsets.symmetric(horizontal: 14),
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: ChoorlukColors.lightSurfaceContainerLowest,
                             borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: Colors.grey.shade300),
+                            border: Border.all(
+                              color: ChoorlukColors.lightOutlineVariant,
+                            ),
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.08),
+                                color: ChoorlukColors.brandEspresso
+                                    .withValues(alpha: 0.08),
                                 blurRadius: 10,
                                 offset: const Offset(0, 2),
                               ),
@@ -540,10 +541,10 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                           ),
                           child: Row(
                             children: [
-                              Icon(
+                              const Icon(
                                 Icons.search,
                                 size: 20,
-                                color: Colors.grey.shade700,
+                                color: ChoorlukColors.lightOnSurfaceVariant,
                               ),
                               const SizedBox(width: 10),
                               Expanded(
@@ -557,20 +558,18 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                                       _searchPlaces(val.trim());
                                     }
                                   },
-                                  decoration: const InputDecoration(
+                                  decoration: InputDecoration(
                                     hintText: 'Search for an address',
-                                    hintStyle: TextStyle(
-                                      fontSize: 14,
-                                      color: Colors.grey,
+                                    hintStyle: ChoorlukTypography.bodyMd(
+                                      color:
+                                      ChoorlukColors.lightOnSurfaceVariant,
                                     ),
                                     border: InputBorder.none,
                                     isDense: true,
                                     contentPadding: EdgeInsets.zero,
                                   ),
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w500,
-                                    color: darkCharcoal,
+                                  style: ChoorlukTypography.bodyMd(
+                                    color: ChoorlukColors.brandEspresso,
                                   ),
                                 ),
                               ),
@@ -580,7 +579,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                                   height: 16,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: primaryRed,
+                                    color: ChoorlukColors.brandCrimson,
                                   ),
                                 )
                               else if (_searchController.text.isNotEmpty)
@@ -592,10 +591,10 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                                     });
                                     _searchFocusNode.unfocus();
                                   },
-                                  child: Icon(
+                                  child: const Icon(
                                     Icons.close,
                                     size: 18,
-                                    color: Colors.grey.shade700,
+                                    color: ChoorlukColors.lightOnSurfaceVariant,
                                   ),
                                 ),
                             ],
@@ -604,18 +603,17 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                       ),
                     ],
                   ),
-
-                  // Search Suggestions Dropdown
                   if (_searchResults.isNotEmpty)
                     Container(
                       margin: const EdgeInsets.only(top: 8, left: 56),
                       constraints: const BoxConstraints(maxHeight: 240),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: ChoorlukColors.lightSurfaceContainerLowest,
                         borderRadius: BorderRadius.circular(14),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.14),
+                            color: ChoorlukColors.brandEspresso
+                                .withValues(alpha: 0.14),
                             blurRadius: 12,
                             offset: const Offset(0, 4),
                           ),
@@ -625,9 +623,9 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                         shrinkWrap: true,
                         padding: const EdgeInsets.symmetric(vertical: 6),
                         itemCount: _searchResults.length,
-                        separatorBuilder: (_, _) => Divider(
+                        separatorBuilder: (_, _) => const Divider(
                           height: 1,
-                          color: Colors.grey.shade200,
+                          color: ChoorlukColors.lightOutlineVariant,
                         ),
                         itemBuilder: (context, index) {
                           final place = _searchResults[index];
@@ -635,26 +633,23 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                             dense: true,
                             leading: const Icon(
                               Icons.location_on_outlined,
-                              color: primaryRed,
+                              color: ChoorlukColors.brandCrimson,
                               size: 20,
                             ),
                             title: Text(
                               place.title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: darkCharcoal,
+                              style: ChoorlukTypography.labelLg(
+                                color: ChoorlukColors.brandEspresso,
                               ),
                             ),
                             subtitle: Text(
                               place.subtitle,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: Colors.grey.shade600,
+                              style: ChoorlukTypography.bodySm(
+                                color: ChoorlukColors.lightOnSurfaceVariant,
                               ),
                             ),
                             onTap: () => _selectSearchResult(place),
@@ -666,8 +661,6 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
               ),
             ),
           ),
-
-          // Google-Maps-Style "Locate me" Button Above Bottom Card
           Positioned(
             right: 16,
             bottom: 214,
@@ -679,11 +672,12 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                   vertical: 10,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: ChoorlukColors.lightSurfaceContainerLowest,
                   borderRadius: BorderRadius.circular(24),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.14),
+                      color: ChoorlukColors.brandEspresso
+                          .withValues(alpha: 0.14),
                       blurRadius: 10,
                       offset: const Offset(0, 3),
                     ),
@@ -698,22 +692,20 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                         height: 16,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: primaryRed,
+                          color: ChoorlukColors.brandCrimson,
                         ),
                       )
                     else
                       const Icon(
                         Icons.my_location,
                         size: 18,
-                        color: primaryRed,
+                        color: ChoorlukColors.brandCrimson,
                       ),
                     const SizedBox(width: 6),
-                    const Text(
+                    Text(
                       'Locate me',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: darkCharcoal,
+                      style: ChoorlukTypography.labelLg(
+                        color: ChoorlukColors.brandEspresso,
                       ),
                     ),
                   ],
@@ -721,8 +713,6 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
               ),
             ),
           ),
-
-          // Bottom Status Card & Confirm Button
           Positioned(
             left: 16,
             right: 16,
@@ -730,11 +720,12 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
             child: Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: ChoorlukColors.lightSurfaceContainerLowest,
                 borderRadius: BorderRadius.circular(20),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.12),
+                    color: ChoorlukColors.brandEspresso
+                        .withValues(alpha: 0.12),
                     blurRadius: 14,
                     offset: const Offset(0, 4),
                   ),
@@ -750,7 +741,9 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                         isDeliverable
                             ? Icons.check_circle
                             : Icons.error_outline,
-                        color: isDeliverable ? Colors.green : primaryRed,
+                        color: isDeliverable
+                            ? ChoorlukColors.success
+                            : ChoorlukColors.brandCrimson,
                         size: 20,
                       ),
                       const SizedBox(width: 8),
@@ -759,10 +752,10 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                           isDeliverable
                               ? 'Delivery available in ${_matchedZone!.name}'
                               : 'Outside delivery area — move pin inside a red zone',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: isDeliverable ? darkCharcoal : primaryRed,
+                          style: ChoorlukTypography.labelLg(
+                            color: isDeliverable
+                                ? ChoorlukColors.brandEspresso
+                                : ChoorlukColors.brandCrimson,
                           ),
                         ),
                       ),
@@ -777,7 +770,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                         child: Icon(
                           Icons.place_outlined,
                           size: 16,
-                          color: primaryRed,
+                          color: ChoorlukColors.brandCrimson,
                         ),
                       ),
                       const SizedBox(width: 6),
@@ -788,10 +781,8 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                               : _resolvedAddress,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.grey.shade800,
+                          style: ChoorlukTypography.bodySm(
+                            color: ChoorlukColors.lightOnSurfaceVariant,
                           ),
                         ),
                       ),
@@ -803,11 +794,10 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                     height: 48,
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor:
-                        isDeliverable && !_isResolvingAddress
-                            ? primaryRed
-                            : Colors.grey.shade400,
-                        foregroundColor: Colors.white,
+                        backgroundColor: isDeliverable && !_isResolvingAddress
+                            ? ChoorlukColors.brandCrimson
+                            : ChoorlukColors.lightSurfaceDim,
+                        foregroundColor: ChoorlukColors.lightOnPrimary,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(24),
@@ -816,11 +806,10 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                       onPressed: isDeliverable && !_isResolvingAddress
                           ? () => Navigator.pop(context, _resolvedAddress)
                           : null,
-                      child: const Text(
+                      child: Text(
                         'Confirm location',
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
+                        style: ChoorlukTypography.labelLg(
+                          color: ChoorlukColors.lightOnPrimary,
                         ),
                       ),
                     ),

@@ -111,9 +111,8 @@ class MenuItem {
           ?.map((e) => e.toString())
           .toList() ??
           const [],
-      dealItems: (json['dealItems'] as List?)
-          ?.map((e) => e.toString())
-          .toList() ??
+      dealItems:
+      (json['dealItems'] as List?)?.map((e) => e.toString()).toList() ??
           const [],
       isDeal: json['isDeal'] == true,
       popular: json['popular'] == true,
@@ -1409,8 +1408,7 @@ class _RatingsAndReviewsPageState extends State<_RatingsAndReviewsPage> {
                       flex: 6,
                       child: Column(
                         children: [5, 4, 3, 2, 1].map((star) {
-                          final fraction =
-                          ((breakdown[star] ?? 0) / totalBars)
+                          final fraction = ((breakdown[star] ?? 0) / totalBars)
                               .clamp(0.0, 1.0);
                           return Padding(
                             padding: const EdgeInsets.symmetric(vertical: 3),
