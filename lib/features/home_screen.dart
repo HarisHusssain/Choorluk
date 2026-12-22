@@ -387,6 +387,7 @@ class HomeScreenState extends State<HomeScreen> {
       mainNav.openRestaurantMenu(
         restaurantSlug: slug,
         restaurantName: name,
+        summary: resolvedSummary,
         categoryIndex: categoryIndex,
         initialSearch: initialSearch,
       );
@@ -424,11 +425,25 @@ class HomeScreenState extends State<HomeScreen> {
     String? cityOverride,
     String? sortOverride,
   }) async {
+    final resolvedCity = cityOverride ?? _activeCity;
+
+    final mainNav =
+    context.findAncestorStateOfType<MainNavigationScreenState>();
+    if (mainNav != null) {
+      mainNav.openRestaurantsTab(
+        city: resolvedCity,
+        sort: sortOverride,
+        restaurants: _restaurants,
+      );
+      return;
+    }
+
     await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => RestaurantsScreen(
-          city: cityOverride ?? _activeCity,
+          city: resolvedCity,
+          initialSort: sortOverride,
           initialRestaurants: _restaurants,
           cart: _cart,
           onCartUpdated: () {

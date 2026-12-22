@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 class RestaurantsScreen extends StatefulWidget {
   final String? city;
+  final String? initialSort;
   final List<RestaurantSummary>? initialRestaurants;
   final Map<MenuItem, int>? cart;
   final VoidCallback? onCartUpdated;
@@ -15,6 +16,7 @@ class RestaurantsScreen extends StatefulWidget {
   const RestaurantsScreen({
     super.key,
     this.city,
+    this.initialSort,
     this.initialRestaurants,
     this.cart,
     this.onCartUpdated,
@@ -22,22 +24,60 @@ class RestaurantsScreen extends StatefulWidget {
   });
 
   @override
-  State<RestaurantsScreen> createState() => _RestaurantsScreenState();
+  State<RestaurantsScreen> createState() => RestaurantsScreenState();
 }
 
 enum _RestaurantFilter { popular, openNow, priceLowToHigh }
 
-class _RestaurantsScreenState extends State<RestaurantsScreen> {
+class RestaurantsScreenState extends State<RestaurantsScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _query = '';
+  String? _activeCity;
   _RestaurantFilter? _selectedFilter = _RestaurantFilter.popular;
   bool _isLoading = true;
   String? _error;
   List<RestaurantSummary> _restaurants = [];
 
+  _RestaurantFilter? _sortToFilter(String? sort) {
+    switch (sort?.trim().toLowerCase()) {
+      case 'popular':
+        return _RestaurantFilter.popular;
+      case 'price':
+      case 'price_low_to_high':
+        return _RestaurantFilter.priceLowToHigh;
+      case 'open':
+      case 'open_now':
+        return _RestaurantFilter.openNow;
+      default:
+        return _RestaurantFilter.popular;
+    }
+  }
+
+  void applyExternalFilter({
+    String? city,
+    String? sort,
+    List<RestaurantSummary>? restaurants,
+  }) {
+    setState(() {
+      _activeCity = city;
+      if (sort != null) {
+        _selectedFilter = _sortToFilter(sort);
+      }
+      if (restaurants != null && restaurants.isNotEmpty) {
+        _restaurants = restaurants;
+        _isLoading = false;
+      }
+    });
+    _fetchList();
+  }
+
   @override
   void initState() {
     super.initState();
+    _activeCity = widget.city;
+    if (widget.initialSort != null) {
+      _selectedFilter = _sortToFilter(widget.initialSort);
+    }
     if (widget.initialRestaurants != null &&
         widget.initialRestaurants!.isNotEmpty) {
       _restaurants = widget.initialRestaurants!;
@@ -55,6 +95,13 @@ class _RestaurantsScreenState extends State<RestaurantsScreen> {
   void _goToHome() {
     if (widget.onOpenHomeTab != null) {
       widget.onOpenHomeTab!.call();
+      return;
+    }
+
+    final mainNav =
+    context.findAncestorStateOfType<MainNavigationScreenState>();
+    if (mainNav != null) {
+      mainNav.selectTab(0);
       return;
     }
 
@@ -86,7 +133,7 @@ class _RestaurantsScreenState extends State<RestaurantsScreen> {
           : null;
 
       final list = await RestaurantApiService.fetchRestaurants(
-        city: widget.city,
+        city: _activeCity,
         query: _query.trim().isEmpty ? null : _query.trim(),
         sort: sortParam,
         openNow: _selectedFilter == _RestaurantFilter.openNow,
@@ -122,12 +169,10 @@ class _RestaurantsScreenState extends State<RestaurantsScreen> {
     }).toList();
 
     list.sort((a, b) {
-      // 1. Always keep open restaurants on top
       if (a.isOpen != b.isOpen) {
         return a.isOpen ? -1 : 1;
       }
 
-      // 2. Apply selected filter sort within open and closed groups
       if (_selectedFilter == _RestaurantFilter.popular) {
         final aCount = a.rating.count;
         final bCount = b.rating.count;
@@ -158,6 +203,17 @@ class _RestaurantsScreenState extends State<RestaurantsScreen> {
       cover: resolvedCover,
     );
 
+    final mainNav =
+    context.findAncestorStateOfType<MainNavigationScreenState>();
+    if (mainNav != null) {
+      mainNav.openRestaurantMenu(
+        restaurantSlug: r.slug,
+        restaurantName: r.name,
+        summary: r,
+      );
+      return;
+    }
+
     await Navigator.push(
       context,
       PageRouteBuilder(
@@ -185,8 +241,8 @@ class _RestaurantsScreenState extends State<RestaurantsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final citySubtitle = (widget.city != null && widget.city!.trim().isNotEmpty)
-        ? widget.city!.trim()
+    final citySubtitle = (_activeCity != null && _activeCity!.trim().isNotEmpty)
+        ? _activeCity!.trim()
         : (MenuApiService.activeRestaurantCity.trim().isNotEmpty
         ? MenuApiService.activeRestaurantCity.trim()
         : null);
@@ -250,10 +306,9 @@ class _RestaurantsScreenState extends State<RestaurantsScreen> {
               ChoorlukSpacing.pageMargin,
               12,
               ChoorlukSpacing.pageMargin,
-              120, // extra bottom padding so the last card clears the bottom bar
+              120,
             ),
             children: [
-              // Search bar
               Container(
                 height: 46,
                 decoration: BoxDecoration(
@@ -298,8 +353,6 @@ class _RestaurantsScreenState extends State<RestaurantsScreen> {
                 ),
               ),
               const SizedBox(height: ChoorlukSpacing.gridGutter),
-
-              // Compact, overflow-proof custom filter pills
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
@@ -352,7 +405,6 @@ class _RestaurantsScreenState extends State<RestaurantsScreen> {
                 ),
               ),
               const SizedBox(height: 18),
-
               if (_isLoading && _restaurants.isEmpty)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 40),

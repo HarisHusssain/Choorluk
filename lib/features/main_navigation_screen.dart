@@ -7,6 +7,7 @@ import 'package:delicious_stop/features/order_tracking_screen.dart';
 import 'package:delicious_stop/services/local_cart_storage.dart';
 import 'package:delicious_stop/services/local_orders_storage.dart';
 import 'package:delicious_stop/services/menu_api_services.dart';
+import 'package:delicious_stop/services/restaurant_api_service.dart';
 import 'package:delicious_stop/theme/choorluk_theme.dart';
 
 class MainNavigationScreen extends StatefulWidget {
@@ -26,13 +27,18 @@ class MainNavigationScreen extends StatefulWidget {
 class MainNavigationScreenState extends State<MainNavigationScreen>
     with WidgetsBindingObserver {
   final GlobalKey<HomeScreenState> _homeKey = GlobalKey<HomeScreenState>();
-  // Nested Navigator key for the Restaurants tab
   final GlobalKey<NavigatorState> _restaurantsNavKey =
   GlobalKey<NavigatorState>();
+  final GlobalKey<RestaurantsScreenState> _restaurantsListKey =
+  GlobalKey<RestaurantsScreenState>();
 
   late int _selectedIndex;
   final Map<MenuItem, int> _cart = {};
   SavedOrder? _sessionOrder;
+
+  String? _restaurantsCityOverride;
+  String? _restaurantsSortOverride;
+  List<RestaurantSummary>? _restaurantsSeed;
 
   String? _menuSlugOverride;
   String? _menuSearchOverride;
@@ -67,11 +73,37 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
     _onItemTapped(index);
   }
 
+  void openRestaurantsTab({
+    String? city,
+    String? sort,
+    List<RestaurantSummary>? restaurants,
+  }) {
+    setState(() {
+      _restaurantsCityOverride = city;
+      _restaurantsSortOverride = sort;
+      if (restaurants != null && restaurants.isNotEmpty) {
+        _restaurantsSeed = restaurants;
+      }
+      _selectedIndex = 1;
+    });
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _restaurantsNavKey.currentState?.popUntil((route) => route.isFirst);
+      _restaurantsListKey.currentState?.applyExternalFilter(
+        city: city,
+        sort: sort,
+        restaurants: restaurants,
+      );
+    });
+  }
+
   void openRestaurantMenu({
     String? restaurantSlug,
     String? restaurantName,
     int categoryIndex = 0,
     String? initialSearch,
+    RestaurantSummary? summary,
   }) {
     final cleanSlug = restaurantSlug?.trim() ?? '';
     final cleanName = restaurantName?.trim() ?? '';
@@ -103,6 +135,7 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
         MaterialPageRoute(
           builder: (_) => MenuScreen(
             restaurantSlug: _menuSlugOverride,
+            restaurantSummary: summary,
             initialCategoryIndex: _menuCategoryIndex,
             initialSearchQuery: _menuSearchOverride,
             initialCart: _cart,
@@ -136,9 +169,7 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
       if (t.contains('4')) return 'assets/1785499848_Deal4.jpg';
     }
 
-    if (t.contains('tower')) {
-      return 'assets/1785404819_Tower_Burger_Chicken.jpg';
-    }
+    if (t.contains('tower')) return 'assets/1785404819_Tower_Burger_Chicken.jpg';
     if (t.contains('double zinger')) {
       return 'assets/1785404585_Double_Zinger_Chicken_Burger.jpg';
     }
@@ -152,9 +183,7 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
       return 'assets/1785404528_Crispy_Pattay_Chicken_Burger.jpg';
     }
 
-    if (t.contains('crown')) {
-      return 'assets/1785421732_Crown_Crust_Pizza.jpg';
-    }
+    if (t.contains('crown')) return 'assets/1785421732_Crown_Crust_Pizza.jpg';
     if (t.contains('tikka')) return 'assets/1785426988_Chicken_Tikka.jpg';
     if (t.contains('fajita')) return 'assets/1785426398_Fajita.jpg';
     if (t.contains('pepperoni')) return 'assets/1785424291_Peproni.jpg';
@@ -167,16 +196,12 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
       return 'assets/1785421480_Delicious_Special_Pizza.jpg';
     }
 
-    if (t.contains('buffalo')) {
-      return 'assets/1785432646_Hot_Buffalo_Wings.jpg';
-    }
+    if (t.contains('buffalo')) return 'assets/1785432646_Hot_Buffalo_Wings.jpg';
     if (t.contains('honey')) return 'assets/1785432841_Honey_Wings.jpg';
     if (t.contains('bbq wing')) return 'assets/1785433140_BBQ_Wings.jpg';
     if (t.contains('wing')) return 'assets/1785430893_Wings_Chicken.jpg';
     if (t.contains('strip')) return 'assets/1785434341_Chicken_Strips.jpg';
-    if (t.contains('pizza fries')) {
-      return 'assets/1785437232_Pizza_Fries.jpg';
-    }
+    if (t.contains('pizza fries')) return 'assets/1785437232_Pizza_Fries.jpg';
     if (t.contains('mayo fries')) return 'assets/1785436875_Mayo.jpg';
     if (t.contains('fries')) return 'assets/1785436681_Plane.jpg';
     if (t.contains('shawarma')) {
@@ -291,12 +316,15 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
       onOpenMenuTab: () => _onItemTapped(1),
       onOpenCartTab: () => _onItemTapped(2),
     ),
-    // Nested Navigator keeps MenuScreen inside the tab, preserving bottom bar & FAB
     Navigator(
       key: _restaurantsNavKey,
       onGenerateRoute: (settings) {
         return MaterialPageRoute(
           builder: (_) => RestaurantsScreen(
+            key: _restaurantsListKey,
+            city: _restaurantsCityOverride,
+            initialSort: _restaurantsSortOverride,
+            initialRestaurants: _restaurantsSeed,
             cart: _cart,
             onCartUpdated: _refreshCart,
             onOpenHomeTab: () => _onItemTapped(0),
@@ -524,12 +552,11 @@ class _SmoothNotchedBottomBarState extends State<_SmoothNotchedBottomBar>
                         notchRadius: bubbleRadius + 6,
                         fillColor: ChoorlukColors.lightSurfaceContainerLowest,
                         borderColor: ChoorlukColors.lightOutlineVariant,
-                        shadowColor:
-                        ChoorlukColors.brandEspresso.withValues(alpha: 0.06),
+                        shadowColor: ChoorlukColors.brandEspresso
+                            .withValues(alpha: 0.06),
                       ),
                     ),
                   ),
-                  // Solid crimson circle — no red glow
                   Positioned(
                     left: centerX - bubbleRadius,
                     top: 0,
