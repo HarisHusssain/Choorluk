@@ -1403,6 +1403,11 @@ class _CartScreenState extends State<CartScreen> {
     }
   }
 
+
+
+
+
+  
   void _updateQuantity(MenuItem item, int delta) {
     final current = widget.cart[item] ?? 0;
     if (delta < 0 && current <= 1) return;
