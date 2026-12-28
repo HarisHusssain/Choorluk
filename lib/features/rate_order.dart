@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:delicious_stop/config/api_config.dart';
 import 'package:delicious_stop/theme/choorluk_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -24,8 +25,6 @@ class RateOrderScreen extends StatefulWidget {
 }
 
 class _RateOrderScreenState extends State<RateOrderScreen> {
-  static const String _baseUrl = 'https://hub.choorluk.com/api/v1';
-
   final TextEditingController _commentController = TextEditingController();
   int _overallRating = 0;
   int _foodRating = 0;
@@ -50,7 +49,9 @@ class _RateOrderScreenState extends State<RateOrderScreen> {
     });
 
     try {
-      final uri = Uri.parse('$_baseUrl/orders/${widget.orderCode}/review');
+      final uri = Uri.parse(
+        '${ApiConfig.baseUrl}/orders/${widget.orderCode}/review',
+      );
       final body = <String, dynamic>{
         'token': widget.trackingToken,
         'rating': _overallRating,
@@ -68,7 +69,7 @@ class _RateOrderScreenState extends State<RateOrderScreen> {
         },
         body: jsonEncode(body),
       )
-          .timeout(const Duration(seconds: 15));
+          .timeout(ApiConfig.requestTimeout);
 
       if (!mounted) return;
 
@@ -83,7 +84,6 @@ class _RateOrderScreenState extends State<RateOrderScreen> {
       }
 
       if (response.statusCode == 409) {
-        // Already rated — treat as done per API guide.
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(

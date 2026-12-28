@@ -11,9 +11,6 @@ import 'package:uuid/uuid.dart';
 
 enum Fulfilment { pickup, delivery }
 
-
-
-
 class ReviewAndPlaceOrder extends StatefulWidget {
   final int itemCount;
   final int subtotal;
@@ -24,8 +21,8 @@ class ReviewAndPlaceOrder extends StatefulWidget {
   final String specialInstructions;
   final List<OrderItemPayload> items;
   final String? restaurantName;
-
-
+  final double? customerLat;
+  final double? customerLng;
 
   const ReviewAndPlaceOrder({
     super.key,
@@ -38,6 +35,8 @@ class ReviewAndPlaceOrder extends StatefulWidget {
     this.onOrderPlaced,
     this.items = const [],
     this.restaurantName,
+    this.customerLat,
+    this.customerLng,
   });
 
   @override
@@ -115,15 +114,13 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
   }
 
   String get fullPhoneNumber => '+92${_mobileController.text.trim()}';
-
   String get _combinedAddress => _addressController.text.trim();
 
-  BoxDecoration _box(Color color, double radius, [Color? border]) =>
-      BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(radius),
-        border: border == null ? null : Border.all(color: border),
-      );
+  BoxDecoration _box(Color color, double radius, [Color? border]) => BoxDecoration(
+    color: color,
+    borderRadius: BorderRadius.circular(radius),
+    border: border == null ? null : Border.all(color: border),
+  );
 
   Widget _card(Widget child, {double inset = ChoorlukSpacing.gutterSm}) =>
       Container(
@@ -259,9 +256,7 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
     if (widget.items.isEmpty || widget.itemCount <= 0) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(content: Text('Your cart is empty.')),
-        );
+        ..showSnackBar(const SnackBar(content: Text('Your cart is empty.')));
       return;
     }
 
@@ -309,6 +304,8 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
         customerName: _nameController.text.trim(),
         phone: fullPhoneNumber,
         address: _fulfilment == Fulfilment.delivery ? trimmedAddress : null,
+        customerLat: _fulfilment == Fulfilment.delivery ? widget.customerLat : null,
+        customerLng: _fulfilment == Fulfilment.delivery ? widget.customerLng : null,
         note: combinedNote.isNotEmpty ? combinedNote : null,
         idempotencyKey: _idempotencyKey!,
         items: widget.items,
@@ -411,10 +408,7 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
                 children: [
                   Icon(icon, size: 18, color: selected ? _crimson : _muted),
                   const SizedBox(height: 3),
-                  Text(
-                    label,
-                    style: ChoorlukTypography.labelLg(color: foreground),
-                  ),
+                  Text(label, style: ChoorlukTypography.labelLg(color: foreground)),
                   Text(
                     status,
                     style: ChoorlukTypography.labelSm(
@@ -532,7 +526,6 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
     );
   }
 
-
   Widget _field(
       String label,
       TextEditingController controller, {
@@ -566,8 +559,9 @@ class _ReviewAndPlaceOrderState extends State<ReviewAndPlaceOrder> {
                   newValue.text.replaceFirst(RegExp(r'^0+'), '');
                   return TextEditingValue(
                     text: stripped,
-                    selection:
-                    TextSelection.collapsed(offset: stripped.length),
+                    selection: TextSelection.collapsed(
+                      offset: stripped.length,
+                    ),
                   );
                 }
                 return newValue;

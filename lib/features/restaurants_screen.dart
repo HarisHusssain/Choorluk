@@ -301,160 +301,171 @@ class RestaurantsScreenState extends State<RestaurantsScreen> {
         body: RefreshIndicator(
           color: ChoorlukColors.brandCrimson,
           onRefresh: _fetchList,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(
-              ChoorlukSpacing.pageMargin,
-              12,
-              ChoorlukSpacing.pageMargin,
-              120,
-            ),
-            children: [
-              Container(
-                height: 46,
-                decoration: BoxDecoration(
-                  color: ChoorlukColors.lightSurfaceContainerLowest,
-                  borderRadius: ChoorlukRadius.pillBorderRadius,
-                  border: Border.all(
-                    color: ChoorlukColors.lightOutlineVariant,
-                  ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final double bottomPad =
+              (MediaQuery.of(context).padding.bottom +
+                  constraints.maxHeight * 0.015)
+                  .clamp(0.0, 10.0);
+
+              return ListView(
+                padding: EdgeInsets.fromLTRB(
+                  ChoorlukSpacing.pageMargin,
+                  12,
+                  ChoorlukSpacing.pageMargin,
+                  bottomPad,
                 ),
-                child: TextField(
-                  controller: _searchController,
-                  onChanged: (val) => setState(() => _query = val),
-                  style: ChoorlukTypography.bodyMd(
-                    color: ChoorlukColors.brandEspresso,
-                  ),
-                  decoration: InputDecoration(
-                    hintText: 'Search restaurants',
-                    hintStyle: ChoorlukTypography.bodyMd(
-                      color: ChoorlukColors.lightOnSurfaceVariant,
-                    ),
-                    prefixIcon: const Icon(
-                      Icons.search,
-                      size: 20,
-                      color: ChoorlukColors.lightOnSurfaceVariant,
-                    ),
-                    suffixIcon: _query.isNotEmpty
-                        ? IconButton(
-                      icon: const Icon(
-                        Icons.close,
-                        size: 18,
-                        color: ChoorlukColors.lightOnSurfaceVariant,
+                children: [
+                  Container(
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: ChoorlukColors.lightSurfaceContainerLowest,
+                      borderRadius: ChoorlukRadius.pillBorderRadius,
+                      border: Border.all(
+                        color: ChoorlukColors.lightOutlineVariant,
                       ),
-                      onPressed: () {
-                        _searchController.clear();
-                        setState(() => _query = '');
-                      },
-                    )
-                        : null,
-                    border: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                ),
-              ),
-              const SizedBox(height: ChoorlukSpacing.gridGutter),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    _filterPill(
-                      label: 'Popular',
-                      icon: Icons.trending_up,
-                      selected: _selectedFilter == _RestaurantFilter.popular,
-                      onTap: () {
-                        setState(() {
-                          _selectedFilter =
-                          _selectedFilter == _RestaurantFilter.popular
-                              ? null
-                              : _RestaurantFilter.popular;
-                        });
-                        _fetchList();
-                      },
                     ),
-                    const SizedBox(width: ChoorlukSpacing.gutterSm),
-                    _filterPill(
-                      label: 'Open now',
-                      selected: _selectedFilter == _RestaurantFilter.openNow,
-                      onTap: () {
-                        setState(() {
-                          _selectedFilter =
-                          _selectedFilter == _RestaurantFilter.openNow
-                              ? null
-                              : _RestaurantFilter.openNow;
-                        });
-                        _fetchList();
-                      },
-                    ),
-                    const SizedBox(width: ChoorlukSpacing.gutterSm),
-                    _filterPill(
-                      label: 'Price',
-                      showChevron: true,
-                      selected:
-                      _selectedFilter == _RestaurantFilter.priceLowToHigh,
-                      onTap: () {
-                        setState(() {
-                          _selectedFilter = _selectedFilter ==
-                              _RestaurantFilter.priceLowToHigh
-                              ? null
-                              : _RestaurantFilter.priceLowToHigh;
-                        });
-                        _fetchList();
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 18),
-              if (_isLoading && _restaurants.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 40),
-                  child: Center(
-                    child: CircularProgressIndicator(
-                      color: ChoorlukColors.brandCrimson,
-                    ),
-                  ),
-                )
-              else if (_error != null && _restaurants.isEmpty)
-                Center(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 32),
-                    child: Column(
-                      children: [
-                        Text(
-                          _error!,
-                          textAlign: TextAlign.center,
-                          style: ChoorlukTypography.bodyMd(
-                            color: ChoorlukColors.brandCrimson,
-                          ),
+                    child: TextField(
+                      controller: _searchController,
+                      onChanged: (val) => setState(() => _query = val),
+                      style: ChoorlukTypography.bodyMd(
+                        color: ChoorlukColors.brandEspresso,
+                      ),
+                      decoration: InputDecoration(
+                        hintText: 'Search restaurants',
+                        hintStyle: ChoorlukTypography.bodyMd(
+                          color: ChoorlukColors.lightOnSurfaceVariant,
                         ),
-                        const SizedBox(height: 10),
-                        ElevatedButton(
-                          onPressed: _fetchList,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: ChoorlukColors.brandCrimson,
-                            foregroundColor: ChoorlukColors.lightOnPrimary,
+                        prefixIcon: const Icon(
+                          Icons.search,
+                          size: 20,
+                          color: ChoorlukColors.lightOnSurfaceVariant,
+                        ),
+                        suffixIcon: _query.isNotEmpty
+                            ? IconButton(
+                          icon: const Icon(
+                            Icons.close,
+                            size: 18,
+                            color: ChoorlukColors.lightOnSurfaceVariant,
                           ),
-                          child: const Text('Retry'),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _query = '');
+                          },
+                        )
+                            : null,
+                        border: InputBorder.none,
+                        contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: ChoorlukSpacing.gridGutter),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _filterPill(
+                          label: 'Popular',
+                          icon: Icons.trending_up,
+                          selected:
+                          _selectedFilter == _RestaurantFilter.popular,
+                          onTap: () {
+                            setState(() {
+                              _selectedFilter =
+                              _selectedFilter == _RestaurantFilter.popular
+                                  ? null
+                                  : _RestaurantFilter.popular;
+                            });
+                            _fetchList();
+                          },
+                        ),
+                        const SizedBox(width: ChoorlukSpacing.gutterSm),
+                        _filterPill(
+                          label: 'Open now',
+                          selected:
+                          _selectedFilter == _RestaurantFilter.openNow,
+                          onTap: () {
+                            setState(() {
+                              _selectedFilter =
+                              _selectedFilter == _RestaurantFilter.openNow
+                                  ? null
+                                  : _RestaurantFilter.openNow;
+                            });
+                            _fetchList();
+                          },
+                        ),
+                        const SizedBox(width: ChoorlukSpacing.gutterSm),
+                        _filterPill(
+                          label: 'Price',
+                          showChevron: true,
+                          selected: _selectedFilter ==
+                              _RestaurantFilter.priceLowToHigh,
+                          onTap: () {
+                            setState(() {
+                              _selectedFilter = _selectedFilter ==
+                                  _RestaurantFilter.priceLowToHigh
+                                  ? null
+                                  : _RestaurantFilter.priceLowToHigh;
+                            });
+                            _fetchList();
+                          },
                         ),
                       ],
                     ),
                   ),
-                )
-              else if (items.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 32),
-                    child: Center(
-                      child: Text(
-                        'No restaurants match your filter.',
-                        style: ChoorlukTypography.bodyMd(
-                          color: ChoorlukColors.lightOnSurfaceVariant,
+                  const SizedBox(height: 18),
+                  if (_isLoading && _restaurants.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 40),
+                      child: Center(
+                        child: CircularProgressIndicator(
+                          color: ChoorlukColors.brandCrimson,
                         ),
                       ),
-                    ),
-                  )
-                else
-                  ...items.map(_buildRestaurantCard),
-            ],
+                    )
+                  else if (_error != null && _restaurants.isEmpty)
+                    Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 32),
+                        child: Column(
+                          children: [
+                            Text(
+                              _error!,
+                              textAlign: TextAlign.center,
+                              style: ChoorlukTypography.bodyMd(
+                                color: ChoorlukColors.brandCrimson,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            ElevatedButton(
+                              onPressed: _fetchList,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: ChoorlukColors.brandCrimson,
+                                foregroundColor: ChoorlukColors.lightOnPrimary,
+                              ),
+                              child: const Text('Retry'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  else if (items.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 32),
+                        child: Center(
+                          child: Text(
+                            'No restaurants match your filter.',
+                            style: ChoorlukTypography.bodyMd(
+                              color: ChoorlukColors.lightOnSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      ...items.map(_buildRestaurantCard),
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -540,7 +551,7 @@ class RestaurantsScreenState extends State<RestaurantsScreen> {
     final hasRating = r.rating.avg != null;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: ChoorlukSpacing.gutterLg),
+      padding: const EdgeInsets.only(bottom: 10),
       child: Opacity(
         opacity: r.isOpen ? 1.0 : 0.65,
         child: InkWell(

@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 class SavedOrder {
@@ -9,6 +10,11 @@ class SavedOrder {
   final int total;
   final String orderType;
 
+  // Old entries have no final flag. Verify them once when opening the drawer.
+  final bool isFinal;
+  // Keep each bill in history once, with its restaurant credentials nested.
+  final Map<String, String> partTokens;
+
   SavedOrder({
     required this.code,
     required this.trackingToken,
@@ -16,6 +22,8 @@ class SavedOrder {
     required this.placedAt,
     this.total = 0,
     this.orderType = 'Delivery',
+    this.isFinal = false,
+    this.partTokens = const {},
   });
 
   Map<String, dynamic> toJson() => {
@@ -25,107 +33,177 @@ class SavedOrder {
     'placed_at': placedAt,
     'total': total,
     'order_type': orderType,
+    if (isFinal) 'is_final': true,
+    if (partTokens.isNotEmpty) 'part_tokens': partTokens,
   };
 
-  factory SavedOrder.fromJson(Map<String, dynamic> json) => SavedOrder(
-    code: json['code']?.toString() ?? '',
-    trackingToken: json['tracking_token']?.toString() ?? '',
-    restaurantName:
-    json['restaurant_name']?.toString().trim().isNotEmpty == true
-        ? json['restaurant_name'].toString().trim()
-        : 'CHOORLUK.',
-    placedAt: json['placed_at']?.toString() ?? '',
-    total: (json['total'] as num?)?.toInt() ?? 0,
-    orderType: json['order_type']?.toString().trim().isNotEmpty == true
-        ? json['order_type'].toString().trim()
-        : 'Delivery',
-  );
+  factory SavedOrder.fromJson(Map<String, dynamic> json) {
+    String field(String key, [String fallback = '']) {
+      final value = json[key]?.toString().trim() ?? '';
+      return value.isEmpty ? fallback : value;
+    }
+
+    final parts = json['part_tokens'];
+    return SavedOrder(
+      code: field('code'),
+      trackingToken: field('tracking_token'),
+      restaurantName: field('restaurant_name', 'CHOORLUK.'),
+      placedAt: field('placed_at'),
+      total: int.tryParse(field('total')) ?? 0,
+      orderType: field('order_type', 'Delivery'),
+      isFinal: json['is_final'] == true,
+      partTokens:
+      parts is Map<String, dynamic>
+          ? {
+        for (final entry in parts.entries)
+          if (entry.value is String) entry.key: entry.value as String,
+      }
+          : const {},
+    );
+  }
 }
 
 class LocalOrdersStorage {
   static const String _storageKey = 'choorluk_saved_orders';
   static const String _activeSessionKey = 'choorluk_active_session_order';
 
-  /// Prepends a newly placed order (avoids duplicate codes if replayed).
-  static Future<void> saveOrder(SavedOrder order) async {
-    if (order.code.trim().isEmpty) return;
-
-    final prefs = await SharedPreferences.getInstance();
-    final List<SavedOrder> existing = await getOrders();
-
-    existing.removeWhere((o) => o.code == order.code);
-    existing.insert(0, order);
-
-    final encoded = jsonEncode(existing.map((o) => o.toJson()).toList());
-    await prefs.setString(_storageKey, encoded);
+  // A drawer refresh and a new checkout can finish at the same time.
+  static Future<void>? _pending;
+  static Future<void> _write(Future<void> Function(SharedPreferences) change) {
+    final job = (_pending ?? Future<void>.value()).then((_) async {
+      final prefs = await SharedPreferences.getInstance();
+      await change(prefs);
+    });
+    final tail = job.catchError((Object _) {});
+    _pending = tail;
+    tail.then((_) {
+      if (identical(_pending, tail)) _pending = null;
+    });
+    return job;
   }
 
-  /// Saves the currently active session order so app background/restarts keep it.
-  static Future<void> setActiveSessionOrder(SavedOrder? order) async {
-    final prefs = await SharedPreferences.getInstance();
-    if (order == null || order.code.trim().isEmpty) {
-      await prefs.remove(_activeSessionKey);
-      return;
-    }
-    await prefs.setString(_activeSessionKey, jsonEncode(order.toJson()));
-  }
+  static String _key(String code) => code.trim().toUpperCase();
 
-  /// Returns the currently active session order, or null if none is active.
-  static Future<SavedOrder?> getActiveSessionOrder() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_activeSessionKey);
-    if (raw == null || raw.trim().isEmpty) return null;
-
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is! Map) return null;
-      final order = SavedOrder.fromJson(Map<String, dynamic>.from(decoded));
-      return order.code.trim().isNotEmpty ? order : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  /// Clears only the active session order (e.g. when order reaches a final state).
-  static Future<void> clearActiveSessionOrder() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_activeSessionKey);
-  }
-
-  /// Returns all saved orders (newest first).
-  static Future<List<SavedOrder>> getOrders() async {
-    final prefs = await SharedPreferences.getInstance();
+  static List<SavedOrder> _orders(SharedPreferences prefs) {
     final raw = prefs.getString(_storageKey);
     if (raw == null || raw.trim().isEmpty) return [];
-
     try {
       final decoded = jsonDecode(raw);
       if (decoded is! List) return [];
-
       return decoded
-          .whereType()
-          .map((item) => SavedOrder.fromJson(Map<String, dynamic>.from(item)))
-          .where((order) => order.code.isNotEmpty)
+          .whereType<Map<String, dynamic>>()
+          .map(SavedOrder.fromJson)
+          .where((o) => o.code.isNotEmpty)
           .toList();
-    } catch (_) {
+    } on FormatException {
       return [];
     }
   }
 
-  /// Removes a single order by code.
-  static Future<void> removeOrder(String code) async {
-    final prefs = await SharedPreferences.getInstance();
-    final List<SavedOrder> existing = await getOrders();
-    existing.removeWhere((o) => o.code == code);
-
-    final encoded = jsonEncode(existing.map((o) => o.toJson()).toList());
-    await prefs.setString(_storageKey, encoded);
+  static SavedOrder? _session(SharedPreferences prefs) {
+    final raw = prefs.getString(_activeSessionKey);
+    if (raw == null || raw.trim().isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) return null;
+      final order = SavedOrder.fromJson(decoded);
+      return order.code.isEmpty ? null : order;
+    } on FormatException {
+      return null;
+    }
   }
 
-  /// Clears all locally saved orders.
-  static Future<void> clearOrders() async {
-    final prefs = await SharedPreferences.getInstance();
+  static Future<void> _store(
+      SharedPreferences prefs,
+      List<SavedOrder> orders,
+      ) async {
+    final ok = await prefs.setString(
+      _storageKey,
+      jsonEncode(orders.map((o) => o.toJson()).toList()),
+    );
+    if (!ok) throw StateError('Could not save order history.');
+  }
+
+  static Future<void> saveOrder(SavedOrder order) => _write((prefs) async {
+    if (order.code.trim().isEmpty) return;
+    final existing = _orders(prefs);
+    existing.removeWhere((o) => _key(o.code) == _key(order.code));
+    existing.insert(0, order);
+    await _store(prefs, existing);
+  });
+
+  /// Called ONLY after a matching Hub response. Background refreshes never
+  /// re-add removed entries, overwrite newer credentials or reorder history.
+  static Future<void> recordTracking(
+      SavedOrder order, {
+        required bool allowInsert,
+      }) => _write((prefs) async {
+    if (order.code.trim().isEmpty || order.trackingToken.isEmpty) return;
+    final existing = _orders(prefs);
+    final index = existing.indexWhere((o) => _key(o.code) == _key(order.code));
+    final old = index < 0 ? null : existing[index];
+    final same = old?.trackingToken == order.trackingToken;
+    if (!allowInsert && !same) return;
+    if (same && old!.isFinal && !order.isFinal) return;
+    final updated = SavedOrder(
+      code: order.code,
+      trackingToken: order.trackingToken,
+      restaurantName: order.restaurantName,
+      total: order.total,
+      orderType: same ? old!.orderType : order.orderType,
+      placedAt:
+      order.placedAt.isNotEmpty
+          ? order.placedAt
+          : same && old!.placedAt.isNotEmpty
+          ? old.placedAt
+          : DateTime.now().toUtc().toIso8601String(),
+      isFinal: order.isFinal,
+      partTokens: order.partTokens,
+    );
+    if (index < 0) {
+      existing.insert(0, updated);
+    } else {
+      existing[index] = updated;
+    }
+    if (old == null ||
+        jsonEncode(old.toJson()) != jsonEncode(updated.toJson())) {
+      await _store(prefs, existing);
+    }
+    if (order.isFinal) {
+      final current = _session(prefs);
+      if (current != null &&
+          _key(current.code) == _key(order.code) &&
+          current.trackingToken == order.trackingToken) {
+        await prefs.remove(_activeSessionKey);
+      }
+    }
+  });
+
+  static Future<void> setActiveSessionOrder(SavedOrder? order) =>
+      _write((prefs) async {
+        if (order == null || order.code.trim().isEmpty) {
+          await prefs.remove(_activeSessionKey);
+          return;
+        }
+        await prefs.setString(_activeSessionKey, jsonEncode(order.toJson()));
+      });
+
+  static Future<SavedOrder?> getActiveSessionOrder() async =>
+      _session(await SharedPreferences.getInstance());
+
+  static Future<void> clearActiveSessionOrder() => setActiveSessionOrder(null);
+
+  static Future<List<SavedOrder>> getOrders() async =>
+      _orders(await SharedPreferences.getInstance());
+
+  static Future<void> removeOrder(String code) => _write((prefs) async {
+    final existing = _orders(prefs);
+    existing.removeWhere((o) => _key(o.code) == _key(code));
+    await _store(prefs, existing);
+  });
+
+  static Future<void> clearOrders() => _write((prefs) async {
     await prefs.remove(_storageKey);
     await prefs.remove(_activeSessionKey);
-  }
+  });
 }

@@ -159,8 +159,7 @@ class _CartScreenState extends State<CartScreen> {
   String _restaurantKeyForItem(MenuItem item) {
     final slug = _slugForItem(item);
     if (slug.isNotEmpty) return slug;
-    final name = _nameForItem(item);
-    return name.toLowerCase();
+    return _nameForItem(item).toLowerCase();
   }
 
   List<_RestaurantGroup> get _restaurantGroups {
@@ -169,17 +168,13 @@ class _CartScreenState extends State<CartScreen> {
       if (entry.value <= 0) continue;
       final item = entry.key;
       final rKey = _restaurantKeyForItem(item);
-      final rName = _nameForItem(item);
-      final rFee = _feeForItem(item);
-      final rCity = _cityForItem(item);
-
       map.putIfAbsent(
         rKey,
             () => _RestaurantGroup(
           key: rKey,
-          name: rName,
-          city: rCity,
-          deliveryFee: rFee,
+          name: _nameForItem(item),
+          city: _cityForItem(item),
+          deliveryFee: _feeForItem(item),
           entries: [],
         ),
       );
@@ -188,12 +183,10 @@ class _CartScreenState extends State<CartScreen> {
     return map.values.toList();
   }
 
-  Set<String> get _activeRestaurantKeys {
-    return widget.cart.entries
-        .where((e) => e.value > 0)
-        .map((e) => _restaurantKeyForItem(e.key))
-        .toSet();
-  }
+  Set<String> get _activeRestaurantKeys => widget.cart.entries
+      .where((e) => e.value > 0)
+      .map((e) => _restaurantKeyForItem(e.key))
+      .toSet();
 
   int get _fallbackSubtotal =>
       widget.cart.entries.fold(0, (sum, e) => sum + (e.key.price * e.value));
@@ -208,21 +201,13 @@ class _CartScreenState extends State<CartScreen> {
     return int.tryParse(numericPart) ?? 0;
   }
 
-
-
-
-
-
-
   CartQuoteLine? _findQuotedLine(MenuItem item) {
     final quote = _quote;
     if (quote == null) return null;
     final numericId = _extractNumericItemId(item.id);
     if (numericId <= 0) return null;
     for (final line in quote.lines) {
-      if (line.itemId == numericId) {
-        return line;
-      }
+      if (line.itemId == numericId) return line;
     }
     return null;
   }
@@ -230,8 +215,7 @@ class _CartScreenState extends State<CartScreen> {
   Set<int> get _unavailableItemIds {
     final quote = _quote;
     if (quote == null || quote.ok) return const <int>{};
-
-    final Set<int> unavailable = <int>{};
+    final Set<int> unavailable = {};
     final cartIds =
     widget.cart.keys.map((e) => _extractNumericItemId(e.id)).toSet();
 
@@ -240,27 +224,22 @@ class _CartScreenState extends State<CartScreen> {
         unavailable.add(line.itemId);
       }
     }
-
     if (unavailable.isEmpty && quote.lines.isNotEmpty) {
       final quotedIds =
       quote.lines.map((l) => l.itemId).where((id) => id > 0).toSet();
       if (quotedIds.isNotEmpty) {
         for (final id in cartIds) {
-          if (id > 0 && !quotedIds.contains(id)) {
-            unavailable.add(id);
-          }
+          if (id > 0 && !quotedIds.contains(id)) unavailable.add(id);
         }
       }
     }
-
     return unavailable;
   }
 
   bool _isItemUnavailable(MenuItem item) {
     if (_quote == null || _quote!.ok) return false;
     final id = _extractNumericItemId(item.id);
-    if (id <= 0) return false;
-    return _unavailableItemIds.contains(id);
+    return id > 0 && _unavailableItemIds.contains(id);
   }
 
   bool get _hasCartNeedsAttention {
@@ -288,7 +267,10 @@ class _CartScreenState extends State<CartScreen> {
 
   void _persistCart() {
     if (_isEditingOrder) return;
-    LocalCartStorage.saveCart(widget.cart);
+    final notes = {
+      for (final entry in _noteControllers.entries) entry.key: entry.value.text,
+    };
+    LocalCartStorage.saveCart(widget.cart, notesByItemId: notes);
     widget.onCartChanged?.call();
   }
 
@@ -312,9 +294,8 @@ class _CartScreenState extends State<CartScreen> {
     (displayTotal - displaySubtotal - displayDeliveryFee).clamp(0, 1 << 30);
 
     final bool isQuoteInvalid = _quote != null && !_quote!.ok;
-    final bool hasIdentifiedUnavailableItem = entries.any(
-          (entry) => _isItemUnavailable(entry.key),
-    );
+    final bool hasIdentifiedUnavailableItem =
+    entries.any((entry) => _isItemUnavailable(entry.key));
     final quoteErrors = _quote?.errors ?? const <String>[];
 
     final bool canCheckout = entries.isNotEmpty &&
@@ -612,7 +593,10 @@ class _CartScreenState extends State<CartScreen> {
                         TextField(
                           controller: noteController,
                           maxLength: 150,
-                          onChanged: (_) => _scheduleQuoteRefresh(),
+                          onChanged: (_) {
+                            _persistCart();
+                            _scheduleQuoteRefresh();
+                          },
                           style: const TextStyle(
                             fontFamily: _fontFamily,
                             fontSize: 13,
@@ -1390,9 +1374,7 @@ class _CartScreenState extends State<CartScreen> {
   void _scheduleQuoteRefresh() {
     _quoteDebounce?.cancel();
     _quoteDebounce = Timer(const Duration(milliseconds: 400), () {
-      if (mounted) {
-        _refreshQuote();
-      }
+      if (mounted) _refreshQuote();
     });
   }
 
@@ -1408,11 +1390,6 @@ class _CartScreenState extends State<CartScreen> {
       _noteControllers.putIfAbsent(key, () => TextEditingController());
     }
   }
-
-
-
-
-
 
   void _updateQuantity(MenuItem item, int delta) {
     final current = widget.cart[item] ?? 0;

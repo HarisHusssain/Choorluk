@@ -224,8 +224,7 @@ class _MenuScreenState extends State<MenuScreen>
       summary?.cover ?? summary?.logo ?? MenuApiService.activeRestaurantCover,
     );
 
-    _ratingAvg =
-        summary?.rating.avg ?? MenuApiService.activeRestaurantRatingAvg;
+    _ratingAvg = summary?.rating.avg ?? MenuApiService.activeRestaurantRatingAvg;
     _ratingCount =
         summary?.rating.count ?? MenuApiService.activeRestaurantRatingCount;
     _deliveryFee =
@@ -600,8 +599,8 @@ class _MenuScreenState extends State<MenuScreen>
       itemCount: 4,
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 10,
+        crossAxisSpacing: 8,
+        mainAxisSpacing: 8,
         childAspectRatio: 0.68,
       ),
       itemBuilder: (_, _) => Container(
@@ -621,9 +620,9 @@ class _MenuScreenState extends State<MenuScreen>
                 radius: 10,
               ),
             ),
-            const SizedBox(height: 8),
-            _buildSkeletonBox(width: 110, height: 14, radius: 6),
             const SizedBox(height: 6),
+            _buildSkeletonBox(width: 110, height: 14, radius: 6),
+            const SizedBox(height: 4),
             _buildSkeletonBox(width: 65, height: 14, radius: 6),
           ],
         ),
@@ -675,7 +674,7 @@ class _MenuScreenState extends State<MenuScreen>
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -698,11 +697,11 @@ class _MenuScreenState extends State<MenuScreen>
                       color: primaryRed,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   if (qty == 0)
                     SizedBox(
                       width: double.infinity,
-                      height: 32,
+                      height: 30,
                       child: OutlinedButton(
                         onPressed: () => _incrementItem(item),
                         style: OutlinedButton.styleFrom(
@@ -786,7 +785,6 @@ class _MenuScreenState extends State<MenuScreen>
     final hasCover = _coverImage != null &&
         (_coverImage!.startsWith('http://') ||
             _coverImage!.startsWith('https://'));
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     return Scaffold(
       backgroundColor: bgCream,
@@ -794,349 +792,363 @@ class _MenuScreenState extends State<MenuScreen>
         child: RefreshIndicator(
           color: primaryRed,
           onRefresh: () => _loadLiveMenu(slug: _activeSlug),
-          child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(12, 10, 12, 140 + bottomInset),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final double bottomInset = MediaQuery.paddingOf(context).bottom;
+              final double bottomPad =
+              (bottomInset + constraints.maxHeight * 0.01)
+                  .clamp(0.0, 10.0);
+
+              return SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(10, 8, 10, bottomPad),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _buildCircleButton(
-                      icon: Icons.arrow_back,
-                      onTap: () {
-                        if (Navigator.canPop(context)) {
-                          Navigator.pop(context);
-                        } else if (widget.onOpenHomeTab != null) {
-                          widget.onOpenHomeTab!();
-                        }
-                      },
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _restaurantTitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w900,
+                    Row(
+                      children: [
+                        _buildCircleButton(
+                          icon: Icons.arrow_back,
+                          onTap: () {
+                            if (Navigator.canPop(context)) {
+                              Navigator.pop(context);
+                            } else if (widget.onOpenHomeTab != null) {
+                              widget.onOpenHomeTab!();
+                            }
+                          },
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _restaurantTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w900,
+                                  color: darkCharcoal,
+                                ),
+                              ),
+                              if (_restaurantSubtitle.isNotEmpty)
+                                Text(
+                                  _restaurantSubtitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: mutedText,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _showReviewsSheet,
+                          child: const Text(
+                            'Reviews',
+                            style: TextStyle(
                               color: darkCharcoal,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
                             ),
                           ),
-                          if (_restaurantSubtitle.isNotEmpty)
+                        ),
+                        Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            _buildCircleButton(
+                              icon: Icons.shopping_bag_outlined,
+                              onTap: _openCartScreen,
+                            ),
+                            if (totalItems > 0)
+                              Positioned(
+                                top: -4,
+                                right: -2,
+                                child: IgnorePointer(
+                                  child: Container(
+                                    padding: const EdgeInsets.all(5),
+                                    decoration: const BoxDecoration(
+                                      color: primaryRed,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    constraints: const BoxConstraints(
+                                      minWidth: 18,
+                                      minHeight: 18,
+                                    ),
+                                    child: Text(
+                                      '$totalItems',
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    if (!_isRestaurantOpen) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFF3F4),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: primaryRed.withValues(alpha: 0.3),
+                          ),
+                        ),
+                        child: const Text(
+                          'This restaurant is currently closed for orders.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: primaryRed,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (hasCover) ...[
+                      const SizedBox(height: 8),
+                      Hero(
+                        tag: 'restaurant_hero_$_activeSlug',
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: SizedBox(
+                            height: 132,
+                            width: double.infinity,
+                            child: Image.network(
+                              _coverImage!,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) =>
+                              const SizedBox.shrink(),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (_ratingAvg != null || _deliveryFee > 0) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          if (_ratingAvg != null)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const _OutlinedAmberStar(
+                                  size: 19,
+                                  filled: true,
+                                ),
+                                const SizedBox(width: 4),
+                                Text.rich(
+                                  TextSpan(
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w500,
+                                      color: darkCharcoal,
+                                    ),
+                                    children: [
+                                      TextSpan(
+                                        text:
+                                        '${_ratingAvg!.toStringAsFixed(1)} (',
+                                      ),
+                                      TextSpan(
+                                        text: '$_ratingCount ratings',
+                                        style: const TextStyle(
+                                          decoration: TextDecoration.underline,
+                                          decorationThickness: 1.2,
+                                        ),
+                                      ),
+                                      const TextSpan(text: ')'),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          if (_ratingAvg != null && _deliveryFee > 0)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 6),
+                              child: Text(
+                                '·',
+                                style: TextStyle(color: mutedText),
+                              ),
+                            ),
+                          if (_deliveryFee > 0)
                             Text(
-                              _restaurantSubtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                              'Delivery Rs. $_deliveryFee',
                               style: const TextStyle(
-                                fontSize: 11.5,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
                                 color: mutedText,
                               ),
                             ),
                         ],
                       ),
-                    ),
-                    TextButton(
-                      onPressed: _showReviewsSheet,
-                      child: const Text(
-                        'Reviews',
-                        style: TextStyle(
-                          color: darkCharcoal,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12.5,
-                        ),
+                    ],
+                    const SizedBox(height: 8),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: borderStone),
                       ),
-                    ),
-                    Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        _buildCircleButton(
-                          icon: Icons.shopping_bag_outlined,
-                          onTap: _openCartScreen,
-                        ),
-                        if (totalItems > 0)
-                          Positioned(
-                            top: -4,
-                            right: -2,
-                            child: IgnorePointer(
-                              child: Container(
-                                padding: const EdgeInsets.all(5),
-                                decoration: const BoxDecoration(
-                                  color: primaryRed,
-                                  shape: BoxShape.circle,
-                                ),
-                                constraints: const BoxConstraints(
-                                  minWidth: 18,
-                                  minHeight: 18,
-                                ),
-                                child: Text(
-                                  '$totalItems',
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-                if (!_isRestaurantOpen) ...[
-                  const SizedBox(height: 10),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFF3F4),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: primaryRed.withValues(alpha: 0.3),
-                      ),
-                    ),
-                    child: const Text(
-                      'This restaurant is currently closed for orders.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: primaryRed,
-                      ),
-                    ),
-                  ),
-                ],
-                if (hasCover) ...[
-                  const SizedBox(height: 12),
-                  Hero(
-                    tag: 'restaurant_hero_$_activeSlug',
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
-                      child: SizedBox(
-                        height: 132,
-                        width: double.infinity,
-                        child: Image.network(
-                          _coverImage!,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-                if (_ratingAvg != null || _deliveryFee > 0) ...[
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      if (_ratingAvg != null)
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const _OutlinedAmberStar(size: 19, filled: true),
-                            const SizedBox(width: 4),
-                            Text.rich(
-                              TextSpan(
-                                style: const TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: darkCharcoal,
-                                ),
-                                children: [
-                                  TextSpan(
-                                    text:
-                                    '${_ratingAvg!.toStringAsFixed(1)} (',
-                                  ),
-                                  TextSpan(
-                                    text: '$_ratingCount ratings',
-                                    style: const TextStyle(
-                                      decoration: TextDecoration.underline,
-                                      decorationThickness: 1.2,
-                                    ),
-                                  ),
-                                  const TextSpan(text: ')'),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      if (_ratingAvg != null && _deliveryFee > 0)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 8),
-                          child: Text(
-                            '·',
-                            style: TextStyle(color: mutedText),
-                          ),
-                        ),
-                      if (_deliveryFee > 0)
-                        Text(
-                          'Delivery Rs. $_deliveryFee',
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
+                      child: TextField(
+                        controller: _searchController,
+                        onChanged: (val) {
+                          _searchDebounce?.cancel();
+                          _searchDebounce = Timer(
+                            const Duration(milliseconds: 150),
+                                () {
+                              if (!mounted) return;
+                              setState(() => _searchQuery = val);
+                            },
+                          );
+                        },
+                        decoration: InputDecoration(
+                          hintText: 'Search menu items...',
+                          hintStyle: const TextStyle(
+                            fontSize: 13,
                             color: mutedText,
                           ),
+                          prefixIcon: const Icon(
+                            Icons.search,
+                            size: 19,
+                            color: mutedText,
+                          ),
+                          suffixIcon: _searchQuery.isNotEmpty
+                              ? IconButton(
+                            icon: const Icon(
+                              Icons.close,
+                              size: 17,
+                              color: mutedText,
+                            ),
+                            onPressed: _clearSearch,
+                          )
+                              : null,
+                          border: InputBorder.none,
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 11,
+                          ),
                         ),
-                    ],
-                  ),
-                ],
-                const SizedBox(height: 12),
-                Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: borderStone),
-                  ),
-                  child: TextField(
-                    controller: _searchController,
-                    onChanged: (val) {
-                      _searchDebounce?.cancel();
-                      _searchDebounce = Timer(
-                        const Duration(milliseconds: 150),
-                            () {
-                          if (!mounted) return;
-                          setState(() => _searchQuery = val);
-                        },
-                      );
-                    },
-                    decoration: InputDecoration(
-                      hintText: 'Search menu items...',
-                      hintStyle: const TextStyle(
-                        fontSize: 13,
-                        color: mutedText,
-                      ),
-                      prefixIcon: const Icon(
-                        Icons.search,
-                        size: 19,
-                        color: mutedText,
-                      ),
-                      suffixIcon: _searchQuery.isNotEmpty
-                          ? IconButton(
-                        icon: const Icon(
-                          Icons.close,
-                          size: 17,
-                          color: mutedText,
-                        ),
-                        onPressed: _clearSearch,
-                      )
-                          : null,
-                      border: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(
-                        vertical: 13,
                       ),
                     ),
-                  ),
-                ),
-                if (!isSearching && _categories.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    height: 36,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: _categories.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 8),
-                      itemBuilder: (context, index) {
-                        final selected = index == _selectedCategoryIndex;
-                        return ChoiceChip(
-                          selected: selected,
-                          onSelected: (_) {
-                            setState(() {
-                              _selectedCategoryIndex = index;
-                            });
+                    if (!isSearching && _categories.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        height: 36,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: _categories.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 6),
+                          itemBuilder: (context, index) {
+                            final selected = index == _selectedCategoryIndex;
+                            return ChoiceChip(
+                              selected: selected,
+                              onSelected: (_) {
+                                setState(() {
+                                  _selectedCategoryIndex = index;
+                                });
+                              },
+                              label: Text(
+                                _categories[index],
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color:
+                                  selected ? Colors.white : darkCharcoal,
+                                ),
+                              ),
+                              selectedColor: darkCharcoal,
+                              backgroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(20),
+                                side: BorderSide(
+                                  color: selected ? darkCharcoal : borderStone,
+                                ),
+                              ),
+                            );
                           },
-                          label: Text(
-                            _categories[index],
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: selected ? Colors.white : darkCharcoal,
-                            ),
-                          ),
-                          selectedColor: darkCharcoal,
-                          backgroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(20),
-                            side: BorderSide(
-                              color: selected ? darkCharcoal : borderStone,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 16),
-                Text(
-                  _sectionHeading,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w900,
-                    color: darkCharcoal,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                if (_isLoading && _allItems.isEmpty)
-                  _buildSkeletonGrid()
-                else if (_errorMessage != null && _allItems.isEmpty)
-                  Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 32),
-                      child: Column(
-                        children: [
-                          Text(
-                            _errorMessage!,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(color: primaryRed),
-                          ),
-                          const SizedBox(height: 10),
-                          ElevatedButton(
-                            onPressed: () {
-                              _loadLiveMenu(slug: _activeSlug);
-                            },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: primaryRed,
-                              foregroundColor: Colors.white,
-                            ),
-                            child: const Text('Retry'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                else if (displayedItems.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 32),
-                      child: Center(
-                        child: Text(
-                          'No items found.',
-                          style: TextStyle(color: mutedText),
                         ),
                       ),
-                    )
-                  else
-                    GridView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: displayedItems.length,
-                      gridDelegate:
-                      const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        crossAxisSpacing: 10,
-                        mainAxisSpacing: 10,
-                        childAspectRatio: 0.68,
+                    ],
+                    const SizedBox(height: 10),
+                    Text(
+                      _sectionHeading,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                        color: darkCharcoal,
                       ),
-                      itemBuilder: (_, index) =>
-                          _buildItemCard(displayedItems[index]),
                     ),
-              ],
-            ),
+                    const SizedBox(height: 8),
+                    if (_isLoading && _allItems.isEmpty)
+                      _buildSkeletonGrid()
+                    else if (_errorMessage != null && _allItems.isEmpty)
+                      Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 24),
+                          child: Column(
+                            children: [
+                              Text(
+                                _errorMessage!,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: primaryRed),
+                              ),
+                              const SizedBox(height: 8),
+                              ElevatedButton(
+                                onPressed: () {
+                                  _loadLiveMenu(slug: _activeSlug);
+                                },
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: primaryRed,
+                                  foregroundColor: Colors.white,
+                                ),
+                                child: const Text('Retry'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    else if (displayedItems.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 24),
+                          child: Center(
+                            child: Text(
+                              'No items found.',
+                              style: TextStyle(color: mutedText),
+                            ),
+                          ),
+                        )
+                      else
+                        GridView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: displayedItems.length,
+                          gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            crossAxisSpacing: 8,
+                            mainAxisSpacing: 8,
+                            childAspectRatio: 0.68,
+                          ),
+                          itemBuilder: (_, index) =>
+                              _buildItemCard(displayedItems[index]),
+                        ),
+                  ],
+                ),
+              );
+            },
           ),
         ),
       ),
@@ -1173,7 +1185,7 @@ class _RatingsAndReviewsPageState extends State<_RatingsAndReviewsPage> {
 
   late Future<RestaurantReviewsResponse> _reviewsFuture;
   _ReviewSort _selectedSort = _ReviewSort.top;
-  final Set<int> _helpfulIndices = {};
+  // final Set<int> _helpfulIndices = {};
 
   @override
   void initState() {
@@ -1364,242 +1376,216 @@ class _RatingsAndReviewsPageState extends State<_RatingsAndReviewsPage> {
           data.reviews.isEmpty ? 1 : data.reviews.length.toDouble();
           final sortedReviews = _sortReviews(data.reviews);
 
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-            children: [
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: borderStone),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      flex: 4,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            avg > 0 ? avg.toStringAsFixed(1) : '—',
-                            style: const TextStyle(
-                              fontSize: 32,
-                              fontWeight: FontWeight.w900,
-                              color: darkCharcoal,
-                              height: 1.05,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          _buildStarRow(avg, size: 18),
-                          const SizedBox(height: 6),
-                          Text(
-                            'All ratings ($totalCount)',
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              color: mutedText,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      flex: 6,
-                      child: Column(
-                        children: [5, 4, 3, 2, 1].map((star) {
-                          final fraction = ((breakdown[star] ?? 0) / totalBars)
-                              .clamp(0.0, 1.0);
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 3),
-                            child: Row(
-                              children: [
-                                SizedBox(
-                                  width: 12,
-                                  child: Text(
-                                    '$star',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: darkCharcoal,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                const _OutlinedAmberStar(
-                                  size: 13,
-                                  filled: true,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(6),
-                                    child: LinearProgressIndicator(
-                                      value: fraction,
-                                      minHeight: 6,
-                                      backgroundColor: const Color(0xFFEDE8E0),
-                                      valueColor:
-                                      const AlwaysStoppedAnimation<Color>(
-                                        starAmber,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
-              const Text(
-                'Reviews',
-                style: TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w900,
-                  color: darkCharcoal,
-                ),
-              ),
-              const SizedBox(height: 12),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    _buildFilterChip(_ReviewSort.top, 'Top reviews'),
-                    const SizedBox(width: 8),
-                    _buildFilterChip(_ReviewSort.newest, 'Newest'),
-                    const SizedBox(width: 8),
-                    _buildFilterChip(_ReviewSort.highest, 'Highest rating'),
-                    const SizedBox(width: 8),
-                    _buildFilterChip(_ReviewSort.lowest, 'Lowest rating'),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-              if (sortedReviews.isEmpty)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 28,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: borderStone),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Image.asset(
-                        'assets/No Reviews Yet Tablet Illustration.png',
-                        height: 190,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, _, _) => const Icon(
-                          Icons.rate_review_outlined,
-                          size: 64,
-                          color: mutedText,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'Be the first to order and share your feedback!',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 13.5, color: mutedText),
-                      ),
-                    ],
-                  ),
-                )
-              else
-                ...List.generate(sortedReviews.length, (index) {
-                  final rev = sortedReviews[index];
-                  final name = rev.name.toString().trim().isNotEmpty
-                      ? rev.name.toString().trim()
-                      : 'Guest';
-                  final comment = rev.comment?.toString().trim() ?? '';
-                  final isHelpful = _helpfulIndices.contains(index);
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              final double bottomInset = MediaQuery.paddingOf(context).bottom;
+              final double bottomPadding =
+              (bottomInset + constraints.maxHeight * 0.01)
+                  .clamp(0.0, 10.0);
 
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.all(16),
+              return ListView(
+                padding: EdgeInsets.fromLTRB(12, 10, 12, bottomPadding),
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(18),
                       border: Border.all(color: borderStone),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Row(
                       children: [
-                        Text(
-                          name,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                            color: darkCharcoal,
+                        Expanded(
+                          flex: 4,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                avg > 0 ? avg.toStringAsFixed(1) : '—',
+                                style: const TextStyle(
+                                  fontSize: 32,
+                                  fontWeight: FontWeight.w900,
+                                  color: darkCharcoal,
+                                  height: 1.05,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              _buildStarRow(avg, size: 18),
+                              const SizedBox(height: 6),
+                              Text(
+                                'All ratings ($totalCount)',
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: mutedText,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        _buildStarRow((rev.rating as num).toDouble(), size: 15),
-                        if (comment.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            comment,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              height: 1.4,
-                              color: darkCharcoal,
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 10),
-                        InkWell(
-                          borderRadius: BorderRadius.circular(8),
-                          onTap: () {
-                            setState(() {
-                              if (isHelpful) {
-                                _helpfulIndices.remove(index);
-                              } else {
-                                _helpfulIndices.add(index);
-                              }
-                            });
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 4,
-                              horizontal: 2,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  isHelpful
-                                      ? Icons.thumb_up_rounded
-                                      : Icons.thumb_up_outlined,
-                                  size: 16,
-                                  color: isHelpful ? primaryRed : darkCharcoal,
+                        const SizedBox(width: 12),
+                        Expanded(
+                          flex: 6,
+                          child: Column(
+                            children: [5, 4, 3, 2, 1].map((star) {
+                              final fraction =
+                              ((breakdown[star] ?? 0) / totalBars)
+                                  .clamp(0.0, 1.0);
+                              return Padding(
+                                padding:
+                                const EdgeInsets.symmetric(vertical: 2),
+                                child: Row(
+                                  children: [
+                                    SizedBox(
+                                      width: 12,
+                                      child: Text(
+                                        '$star',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: darkCharcoal,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    const _OutlinedAmberStar(
+                                      size: 13,
+                                      filled: true,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(6),
+                                        child: LinearProgressIndicator(
+                                          value: fraction,
+                                          minHeight: 6,
+                                          backgroundColor:
+                                          const Color(0xFFEDE8E0),
+                                          valueColor:
+                                          const AlwaysStoppedAnimation<
+                                              Color>(
+                                            starAmber,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  'Helpful',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    color:
-                                    isHelpful ? primaryRed : darkCharcoal,
-                                  ),
-                                ),
-                              ],
-                            ),
+                              );
+                            }).toList(),
                           ),
                         ),
                       ],
                     ),
-                  );
-                }),
-            ],
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Reviews',
+                    style: TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w900,
+                      color: darkCharcoal,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _buildFilterChip(_ReviewSort.top, 'Top reviews'),
+                        const SizedBox(width: 8),
+                        _buildFilterChip(_ReviewSort.newest, 'Newest'),
+                        const SizedBox(width: 8),
+                        _buildFilterChip(_ReviewSort.highest, 'Highest rating'),
+                        const SizedBox(width: 8),
+                        _buildFilterChip(_ReviewSort.lowest, 'Lowest rating'),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  if (sortedReviews.isEmpty)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 20,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: borderStone),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Image.asset(
+                            'assets/No Reviews Yet Tablet Illustration.png',
+                            height: 190,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) => const Icon(
+                              Icons.rate_review_outlined,
+                              size: 64,
+                              color: mutedText,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          const Text(
+                            'Be the first to order and share your feedback!',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 13.5, color: mutedText),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    ...List.generate(sortedReviews.length, (index) {
+                      final rev = sortedReviews[index];
+                      final name = rev.name.toString().trim().isNotEmpty
+                          ? rev.name.toString().trim()
+                          : 'Guest';
+                      final comment = rev.comment?.toString().trim() ?? '';
+
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: borderStone),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              name,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                color: darkCharcoal,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            _buildStarRow(
+                              (rev.rating as num).toDouble(),
+                              size: 15,
+                            ),
+                            if (comment.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                comment,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  height: 1.35,
+                                  color: darkCharcoal,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      );
+                    }),
+                ],
+              );
+            },
           );
         },
       ),
@@ -1633,3 +1619,6 @@ class _OutlinedAmberStar extends StatelessWidget {
     );
   }
 }
+//```[cite: 8]
+//
+//Note: because `MenuScreen` is opened inside `MainNavigationScreen`'s `IndexedStack`, keep an eye on the floating **View Cart** pill so it doesn't sit awkwardly over the bottom row of cards when the bottom padding is only `<= 10`.

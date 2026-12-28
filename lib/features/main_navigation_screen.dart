@@ -281,9 +281,20 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
     } catch (_) {}
   }
 
+  /// Restores the active session order only if it is recent (<= 6 hours old).
+  /// Older or stale orders are cleared automatically so the Tracking tab
+  /// doesn't show an old test order when there is no active order.
   Future<void> _restoreActiveSessionOrder() async {
     final persisted = await LocalOrdersStorage.getActiveSessionOrder();
     if (!mounted || persisted == null || _sessionOrder != null) return;
+
+    final placed = DateTime.tryParse(persisted.placedAt);
+    if (placed != null &&
+        DateTime.now().difference(placed) > const Duration(hours: 6)) {
+      await LocalOrdersStorage.clearActiveSessionOrder();
+      return;
+    }
+
     setState(() {
       _sessionOrder = persisted;
     });
@@ -296,6 +307,14 @@ class MainNavigationScreenState extends State<MainNavigationScreen>
       _selectedIndex = 3;
     });
     LocalOrdersStorage.setActiveSessionOrder(order);
+  }
+
+  void clearActiveSessionOrder() {
+    if (!mounted) return;
+    setState(() {
+      _sessionOrder = null;
+    });
+    LocalOrdersStorage.clearActiveSessionOrder();
   }
 
   int get _cartItemCount => _cart.values.fold(0, (sum, qty) => sum + qty);
