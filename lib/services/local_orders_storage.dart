@@ -196,11 +196,31 @@ class LocalOrdersStorage {
   static Future<List<SavedOrder>> getOrders() async =>
       _orders(await SharedPreferences.getInstance());
 
-  static Future<void> removeOrder(String code) => _write((prefs) async {
-    final existing = _orders(prefs);
-    existing.removeWhere((o) => _key(o.code) == _key(code));
-    await _store(prefs, existing);
-  });
+  static Future<void> removeOrder(String code) =>
+      _removeMatching((o) => _key(o.code) == _key(code));
+
+  /// Forget only the credentials selected on this device. A new order with
+  /// the same code and a different token must survive a stale selection.
+  static Future<void> forgetOrders(Iterable<SavedOrder> selected) {
+    final ids = {for (final o in selected) (_key(o.code), o.trackingToken)};
+    return _removeMatching(
+          (o) => ids.contains((_key(o.code), o.trackingToken)),
+    );
+  }
+
+  static Future<void> _removeMatching(bool Function(SavedOrder) matches) =>
+      _write((prefs) async {
+        final existing = _orders(prefs);
+        final count = existing.length;
+        existing.removeWhere(matches);
+        final session = _session(prefs);
+        if (session != null && matches(session)) {
+          if (!await prefs.remove(_activeSessionKey)) {
+            throw StateError('Could not clear the active order.');
+          }
+        }
+        if (existing.length != count) await _store(prefs, existing);
+      });
 
   static Future<void> clearOrders() => _write((prefs) async {
     await prefs.remove(_storageKey);

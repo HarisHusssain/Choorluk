@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:delicious_stop/features/main_navigation_screen.dart';
 import 'package:delicious_stop/services/local_orders_storage.dart';
 import 'package:delicious_stop/services/order_api_service.dart';
@@ -30,8 +31,7 @@ class RestaurantReviewEntry {
     final rawName = (json['name'] ?? '').toString().trim();
     final source = (json['source'] ?? '').toString().trim().toLowerCase();
     return RestaurantReviewEntry(
-      reviewerName:
-      rawName.isEmpty
+      reviewerName: rawName.isEmpty
           ? (source == 'pos_table' ? 'Dine-in guest' : 'Customer')
           : rawName,
       rating: ((json['rating'] as num?)?.toInt() ?? 0).clamp(0, 5),
@@ -39,6 +39,35 @@ class RestaurantReviewEntry {
       badgeLabel: source == 'pos_table' ? 'Dine-in review' : 'App order',
     );
   }
+}
+
+// Short references are local lookups. Only the original private credential
+// is sent to the Hub, even for a restaurant inside a combined checkout.
+Future<PrivateOrderId> _resolveTrackingInput(
+    HubOrderTracker hub,
+    String code,
+    String token,
+    List<SavedOrder> history,
+    Iterable<PrivateOrderId> liveIds,
+    ) async {
+  final c = code.trim();
+  final t = token.trim();
+  final input = t.isEmpty ? c : t;
+  if ((c.isEmpty || t.isEmpty) && PrivateOrderId.isCode(input)) {
+    final key = input.toUpperCase();
+    for (final id in liveIds.followedBy(PrivateOrderId.saved(history))) {
+      if (id.code == key) return id;
+    }
+    // A legacy opaque token can itself look like a short order code.
+    for (final id in PrivateOrderId.saved(history)) {
+      if (id.token == input) return id;
+    }
+    throw const HubOrderError(
+      'Code not saved on this phone. Check the code or paste the private ID '
+          'from Order details & activity on the original phone.',
+    );
+  }
+  return hub.resolve(code: c, token: t, saved: history);
 }
 
 class OrderTrackingScreen extends StatefulWidget {
@@ -94,6 +123,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
       _busy = false,
       _modal = false;
   int _version = 0;
+  int _removalVersion = 0;
+  bool _managing = false;
   PrivateOrderId? _retryId;
   TrackedBill? get _current => _live.value;
   bool get _running => mounted && _foreground && (_visible || _modal);
@@ -271,7 +302,13 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
     try {
       final history = await _saved();
       if (!_valid(version)) return;
-      final id = await _hub.resolve(code: code, token: token, saved: history);
+      final current = _current;
+      final id = await _resolveTrackingInput(_hub, code, token, history, [
+        for (final bill in [
+          if (current != null) current,
+          ..._active.values,
+        ]) ...[bill.id, for (final part in bill.parts) part.id],
+      ]);
       if (!_valid(version)) return;
       requested = id;
       final snap = await _hub.fetch(id);
@@ -301,13 +338,13 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
   final _unavailable = <String, String>{};
   Future<void> _scan({bool selectFirst = false}) async {
     if (_scanning || !_running) return;
+    final atStart = _removalVersion;
     setState(() => _scanning = true);
     bool incomplete = false;
     try {
       final saved = await _saved();
-      if (!_running) return;
-      final codes =
-      saved
+      if (!_running || atStart != _removalVersion) return;
+      final codes = saved
           .where((o) => !o.isFinal)
           .map((o) => o.code.toUpperCase())
           .toSet();
@@ -317,7 +354,11 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
         ),
       );
       for (final order in saved) {
-        if (!_running || _hub.retryAfter > Duration.zero) break;
+        if (!_running ||
+            atStart != _removalVersion ||
+            _hub.retryAfter > Duration.zero) {
+          break;
+        }
         if (order.isFinal ||
             _unavailable[order.code] == order.trackingToken ||
             order.code == _current?.id.code ||
@@ -348,6 +389,9 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
       }
     } finally {
       _scanning = false;
+      if (mounted && atStart != _removalVersion && _running) {
+        unawaited(_scan().whenComplete(_schedule));
+      }
       if (mounted) _activeList.value = _entries;
       if (mounted)
         setState(
@@ -359,7 +403,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
   bool _scanIncomplete = false;
   void _schedule() {
     _timer?.cancel();
-    if (!_running || _busy) return;
+    if (!_running || _busy || _managing) return;
     final s = _current;
     if ((s == null || s.isFinal) &&
         _active.isEmpty &&
@@ -376,7 +420,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
   }
 
   Future<void> _tick({bool manual = false}) async {
-    if (!_running || _busy) return;
+    if (!_running || _busy || _managing) return;
     if (manual) _unavailable.clear();
     final retry = _retryId;
     if (retry != null && _current == null) {
@@ -391,9 +435,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
         old.isFinal ||
         !(old.parts.any((p) => p.order.edit?.isPending == true))) {
       unawaited(
-        _scan(
-          selectFirst: _current == null && _error == null,
-        ).whenComplete(_schedule),
+        _scan(selectFirst: _current == null && _error == null)
+            .whenComplete(_schedule),
       );
     }
     _schedule();
@@ -436,12 +479,18 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 
-  Future<void> _copy(PrivateOrderId id) async {
+  Future<void> _copy(PrivateOrderId id, {bool privateId = false}) async {
     try {
-      await Clipboard.setData(ClipboardData(text: id.portable));
-      _message('Private token copied. Share only with someone you trust.');
+      await Clipboard.setData(
+        ClipboardData(text: privateId ? id.portable : id.code),
+      );
+      _message(
+        privateId
+            ? 'Private ID copied. Share only with someone you trust.'
+            : 'Code copied. Use it on this phone.',
+      );
     } catch (_) {
-      _message('Could not copy the token.');
+      _message('Could not copy tracking details.');
     }
   }
 
@@ -449,7 +498,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
     if (_busy) return;
     FocusScope.of(context).unfocus();
     if (_input.text.trim().isEmpty) {
-      setState(() => _error = 'Enter your tracking token.');
+      setState(() => _error = 'Enter your CH- order code or CK- bill code.');
       return;
     }
     _open(token: _input.text);
@@ -465,8 +514,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
       if (MediaQuery.sizeOf(context).width >= 600) {
         return await showDialog<T>(
           context: context,
-          builder:
-              (ctx) => Dialog(
+          builder: (ctx) => Dialog(
             backgroundColor: Colors.white,
             clipBehavior: Clip.antiAlias,
             shape: RoundedRectangleBorder(
@@ -488,11 +536,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
-        builder:
-            (ctx) => Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(ctx).bottom,
-          ),
+        builder: (ctx) => Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
           child: Theme(data: theme, child: body),
         ),
       );
@@ -584,6 +629,134 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
     );
   }
 
+  // This list comes from the phone, including entries the Hub cannot load.
+  // Pause polling so an old response cannot put a removed row back on screen.
+  Future<void> _manageSavedOrders() async {
+    if (_modal || _managing || _busy) return;
+    _managing = true;
+    _modal = true;
+    _timer?.cancel();
+    _scaffold.currentState?.closeEndDrawer();
+    try {
+      final saved = await LocalOrdersStorage.getOrders();
+      final session = await LocalOrdersStorage.getActiveSessionOrder();
+      if (!mounted) return;
+      if (session != null &&
+          !saved.any(
+                (o) =>
+            o.code.toUpperCase() == session.code.toUpperCase() &&
+                o.trackingToken == session.trackingToken,
+          )) {
+        saved.insert(0, session);
+      }
+      saved.removeWhere((order) => order.isFinal);
+      if (saved.isEmpty) {
+        _message('No unfinished orders saved on this device.');
+        return;
+      }
+      final selected = <SavedOrder>{};
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => Theme(
+          data: _trackingTheme(),
+          child: StatefulBuilder(
+            builder: (context, update) => AlertDialog(
+              title: Text('Manage saved orders', style: _heading(20)),
+              scrollable: true,
+              content: SizedBox(
+                width: 390,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Select the unfinished orders to remove from this phone. '
+                          'This does not cancel them. Keep the private tracking IDs '
+                          'if you may need them again.',
+                      style: _body(14, _muted),
+                    ),
+                    _h(12),
+                    for (final order in saved)
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        activeColor: _red,
+                        title: Text(order.code, style: _heading(15)),
+                        subtitle: Text(
+                          order.restaurantName,
+                          style: _body(13, _muted),
+                        ),
+                        value: selected.contains(order),
+                        onChanged: (checked) => update(() {
+                          if (checked == true) {
+                            selected.add(order);
+                          } else {
+                            selected.remove(order);
+                          }
+                        }),
+                      ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: selected.isEmpty
+                      ? null
+                      : () => Navigator.pop(ctx, true),
+                  child: Text('Remove (${selected.length})'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (!mounted || confirmed != true || selected.isEmpty) return;
+      await LocalOrdersStorage.forgetOrders(selected);
+      if (!mounted) return;
+      bool removed(PrivateOrderId? id) =>
+          id != null &&
+              selected.any(
+                    (o) =>
+                o.code.toUpperCase() == id.code && o.trackingToken == id.token,
+              );
+      setState(() {
+        _removalVersion++;
+        _version++;
+        _busy = false;
+        _active.removeWhere((_, bill) => removed(bill.id));
+        for (final order in selected) {
+          _unavailable.remove(order.code);
+        }
+        if (removed(_current?.id)) {
+          _live.value = null;
+          _partCode = null;
+          _refreshError = null;
+        }
+        if (removed(_retryId)) _retryId = null;
+        if (_current == null && _retryId == null) _error = null;
+        _activeList.value = _entries;
+      });
+      _message(
+        selected.length == 1
+            ? 'Order removed from this device.'
+            : '${selected.length} orders removed from this device.',
+      );
+    } catch (_) {
+      _message('Could not update saved orders. Reopen the list and try again.');
+    } finally {
+      _managing = false;
+      _modal = false;
+      if (mounted) {
+        _schedule();
+        _maybeRate();
+      }
+    }
+  }
+
   Future<void> _trackAnother() async {
     if (_modal || _busy) return;
     _scaffold.currentState?.closeEndDrawer();
@@ -627,6 +800,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
             bill: bill,
             details: details,
             onCopy: () => _copy(latest.id),
+            onPrivateCopy: () => _copy(latest.id, privateId: true),
+            onBillCopy: () => _copy(bill.id, privateId: true),
           );
         },
       ),
@@ -645,8 +820,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
             (_rated.contains(part.id.code) || part.order.review != null);
     final entries = _entries;
     final gap = MediaQuery.sizeOf(context).width < 360 ? 12.0 : 16.0;
-    final state =
-    part == null
+    final state = part == null
         ? null
         : _busy
         ? 'Updating'
@@ -675,6 +849,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
             onSelect: _selectBill,
             onClose: () => _scaffold.currentState?.closeEndDrawer(),
             onTrack: _trackAnother,
+            onManage: _busy ? null : _manageSavedOrders,
             onRetry: () => _tick(manual: true),
           ),
           body: SafeArea(
@@ -723,7 +898,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
                                   ],
                                   if (entries.isNotEmpty) ...[
                                     _h(18),
-                                    Text('Active tokens', style: _heading(18)),
+                                    Text('Active orders', style: _heading(18)),
                                     _h(10),
                                     for (final item in entries) ...[
                                       _TokenTile(
@@ -786,15 +961,14 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen>
                                     title: 'Order details & activity',
                                     subtitle:
                                     'Items, payment, and status history',
-                                    onTap:
-                                        () => _showOrder(part, details: true),
+                                    onTap: () =>
+                                        _showOrder(part, details: true),
                                   ),
                                   _h(11),
                                   _OrderLink(
                                     icon: Icons.add_rounded,
                                     title: 'Track another order',
-                                    subtitle:
-                                    'Open a saved order or use its private link.',
+                                    subtitle: 'Enter a CH- or CK- code saved on this phone.',
                                     onTap: _trackAnother,
                                   ),
                                   _h(6),
@@ -924,12 +1098,9 @@ class _CompletedOrderReviewsScreenState
 
   @override
   Widget build(BuildContext context) {
-    final maxCount =
-    _starCounts.values.isEmpty
+    final maxCount = _starCounts.values.isEmpty
         ? 1
-        : _starCounts.values
-        .reduce((a, b) => a > b ? a : b)
-        .clamp(1, 1 << 30);
+        : _starCounts.values.reduce((a, b) => a > b ? a : b).clamp(1, 1 << 30);
 
     return Scaffold(
       backgroundColor: ChoorlukColors.brandAlabaster,
@@ -1166,8 +1337,7 @@ TextStyle _body(
       Color color = _ink,
       FontWeight weight = FontWeight.w500,
     ]) {
-  final base =
-  weight.value >= 700
+  final base = weight.value >= 700
       ? ChoorlukTypography.labelMd(color: color)
       : weight.value >= 600
       ? ChoorlukTypography.labelLg(color: color)
@@ -1188,9 +1358,9 @@ TextStyle _heading(double size, [Color color = _ink]) =>
       height: 1.26,
       fontVariations: const [FontVariation('wght', 700)],
     );
-TextStyle _codeStyle() => ChoorlukTypography.monoMd(
-  color: _muted,
-).copyWith(fontSize: 12.6, height: 1.3, letterSpacing: .15);
+TextStyle _codeStyle() =>
+    ChoorlukTypography.monoMd(color: _muted)
+        .copyWith(fontSize: 12.6, height: 1.3, letterSpacing: .15);
 
 Widget _h(double v) => SizedBox(height: v);
 Widget _w(double v) => SizedBox(width: v);
@@ -1322,8 +1492,10 @@ Widget _food(OrderTrackingResponse o, [double size = 44]) {
   return Builder(
     builder: (context) {
       final slug = _present(o.restaurantSlug);
-      final direct =
-          o.items.map((i) => _present(i.thumb)).whereType<String>().firstOrNull;
+      final direct = o.items
+          .map((i) => _present(i.thumb))
+          .whereType<String>()
+          .firstOrNull;
       final hub = _HubScope.of(context);
       Widget photo(String? url) {
         final uri = url == null ? null : Uri.tryParse(url);
@@ -1350,8 +1522,7 @@ Widget _food(OrderTrackingResponse o, [double size = 44]) {
               fit: BoxFit.cover,
               cacheWidth: (size * 3).ceil(),
               errorBuilder: (_, error, stack) => placeholder,
-              frameBuilder:
-                  (context, child, frame, sync) =>
+              frameBuilder: (context, child, frame, sync) =>
               frame != null ? child : placeholder,
             )
                 : placeholder,
@@ -1366,11 +1537,10 @@ Widget _food(OrderTrackingResponse o, [double size = 44]) {
         future: hub.menu(slug),
         builder: (context, menu) {
           final data = menu.data;
-          final thumb =
-              o.items
-                  .map((i) => _present(data?.dishes[i.itemId]?.thumb))
-                  .whereType<String>()
-                  .firstOrNull;
+          final thumb = o.items
+              .map((i) => _present(data?.dishes[i.itemId]?.thumb))
+              .whereType<String>()
+              .firstOrNull;
           return photo(thumb ?? data?.logo);
         },
       );
@@ -1462,8 +1632,7 @@ class _TrackingHeader extends StatelessWidget {
           _w(10),
           Expanded(
             child: Tooltip(
-              message:
-              code == null ? 'Track order' : 'Copy private tracking token',
+              message: code == null ? 'Track order' : 'Copy tracking code',
               child: InkWell(
                 onTap: onCopy,
                 borderRadius: BorderRadius.circular(10),
@@ -1497,8 +1666,9 @@ class _TrackingHeader extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color:
-                active ? const Color(0xffecf1e8) : const Color(0xffeeeae7),
+                color: active
+                    ? const Color(0xffecf1e8)
+                    : const Color(0xffeeeae7),
                 borderRadius: BorderRadius.circular(18),
               ),
               child: Row(
@@ -1521,7 +1691,7 @@ class _TrackingHeader extends StatelessWidget {
           _w(10),
           _CircleAction(
             Icons.dns_outlined,
-            'Active tokens',
+            'Active orders',
             onTokens,
             accent: true,
           ),
@@ -1570,8 +1740,10 @@ class _StatusHero extends StatelessWidget {
               'cancelled' || 'rejected' => 'This order is closed.',
               _ => null,
             };
-    final meta =
-    [if (o.type.isNotEmpty) o.type, _name(o)].join('  ·  ').toUpperCase();
+    final meta = [
+      if (o.type.isNotEmpty) o.type,
+      _name(o),
+    ].join('  ·  ').toUpperCase();
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
       decoration: BoxDecoration(
@@ -1690,8 +1862,7 @@ class _ProgressCard extends StatelessWidget {
           _h(8),
           for (var i = 0; i < steps.length; i++)
             _ProgressStep(
-              label:
-              i == current && !(pickup && o.status == 'completed')
+              label: i == current && !(pickup && o.status == 'completed')
                   ? _status(o)
                   : steps[i].$2,
               current: i == current,
@@ -1739,8 +1910,7 @@ class _ProgressStep extends StatelessWidget {
                 heightFactor: .5,
                 alignment: Alignment.topCenter,
                 child: ColoredBox(
-                  color:
-                  done || active
+                  color: done || active
                       ? const Color(0xff849775)
                       : const Color(0xffcabeb7),
                 ),
@@ -1782,15 +1952,13 @@ class _ProgressStep extends StatelessWidget {
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color:
-                        done
+                        color: done
                             ? const Color(0xffecf1e9)
                             : active
                             ? _red
                             : const Color(0xfff2eae7),
                       ),
-                      child:
-                      done
+                      child: done
                           ? const Icon(
                         Icons.check_rounded,
                         color: _green,
@@ -1990,9 +2158,8 @@ class _CallButton extends StatelessWidget {
           return;
       } catch (_) {}
       if (context.mounted)
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Call $phone')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Call $phone')));
     },
   );
 }
@@ -2105,6 +2272,7 @@ class _TokenDrawer extends StatelessWidget {
   final bool loading, incomplete;
   final ValueChanged<TrackedBill> onSelect;
   final VoidCallback onTrack, onClose, onRetry;
+  final VoidCallback? onManage;
   const _TokenDrawer({
     required this.entries,
     required this.selected,
@@ -2112,6 +2280,7 @@ class _TokenDrawer extends StatelessWidget {
     required this.incomplete,
     required this.onSelect,
     required this.onTrack,
+    required this.onManage,
     required this.onClose,
     required this.onRetry,
   });
@@ -2142,7 +2311,7 @@ class _TokenDrawer extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Active tokens', style: _heading(20)),
+                        Text('Active orders', style: _heading(20)),
                         _h(1),
                         Text(
                           'Saved on this device',
@@ -2154,7 +2323,7 @@ class _TokenDrawer extends StatelessWidget {
                   _w(4),
                   _CircleAction(
                     Icons.close_rounded,
-                    'Close active tokens',
+                    'Close active orders',
                     onClose,
                   ),
                 ],
@@ -2200,7 +2369,11 @@ class _TokenDrawer extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const Divider(height: 1),
-                  _h(9),
+                  TextButton.icon(
+                    onPressed: onManage,
+                    icon: const Icon(Icons.delete_outline_rounded, size: 19),
+                    label: const Text('Manage saved orders'),
+                  ),
                   Row(
                     children: [
                       const Icon(
@@ -2211,7 +2384,7 @@ class _TokenDrawer extends StatelessWidget {
                       _w(6),
                       Expanded(
                         child: Text(
-                          'Tracking tokens are kept private.',
+                          'Short codes work for orders saved on this phone.',
                           style: _body(11.5, _muted, FontWeight.w400),
                         ),
                       ),
@@ -2246,8 +2419,7 @@ class _TokenTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final o = bill.select(null).order;
     final count = bill.parts.where((p) => !p.isFinal).length;
-    final summary =
-    !bill.id.isBill
+    final summary = !bill.id.isBill
         ? _status(o)
         : _pickup(o)
         ? count == 1
@@ -2312,16 +2484,6 @@ class _TokenTile extends StatelessWidget {
                               style: _codeStyle(),
                             ),
                           ),
-                          if (!bill.id.isBill)
-                            ExcludeSemantics(
-                              child: Text(
-                                '  ·  ••••••',
-                                style: _codeStyle().copyWith(
-                                  fontSize: 11,
-                                  letterSpacing: 1,
-                                ),
-                              ),
-                            ),
                         ],
                       ),
                       _h(3),
@@ -2371,7 +2533,7 @@ class _FindOrderState extends State<_FindOrder> {
     if (_waiting) return;
     final text = _controller.text.trim();
     if (text.isEmpty) {
-      setState(() => _error = 'Enter your tracking token.');
+      setState(() => _error = 'Enter your CH- order code or CK- bill code.');
       return;
     }
     FocusScope.of(context).unfocus();
@@ -2407,14 +2569,12 @@ class _FindOrderState extends State<_FindOrder> {
         ),
         _h(8),
         Text(
-          'Paste a saved token, a private ID or a tracking link.',
+          'Use a saved CH- or CK- code. For a new phone, paste the private ID or tracking link.',
           style: _body(13, _muted),
         ),
         ValueListenableBuilder<List<TrackedBill>>(
           valueListenable: widget.entries,
-          builder:
-              (context, entries, _) =>
-          entries.isEmpty
+          builder: (context, entries, _) => entries.isEmpty
               ? const SizedBox.shrink()
               : Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2496,7 +2656,7 @@ class _Activity extends StatelessWidget {
           _CallButton('Call rider', order.riderPhone!),
         TextButton.icon(
           icon: const Icon(Icons.copy_rounded, size: 16),
-          label: const Text('Copy private tracking token'),
+          label: const Text('Copy tracking code'),
           onPressed: onCopy,
         ),
       ],
@@ -2521,7 +2681,7 @@ class _Lookup extends StatelessWidget {
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!embedded) Text('Enter tracking token', style: _heading(17)),
+        if (!embedded) Text('Enter tracking code', style: _heading(17)),
         _h(10),
         Row(
           children: [
@@ -2538,7 +2698,7 @@ class _Lookup extends StatelessWidget {
                 onSubmitted: (_) => track(),
                 style: _body(14),
                 decoration: InputDecoration(
-                  hintText: 'Tracking token',
+                  hintText: 'CH-… or CK-…',
                   prefixIcon: Padding(
                     padding: const EdgeInsets.all(12),
                     child: _icon('ticket', 18, _muted),
@@ -2664,7 +2824,10 @@ class _Receipt extends StatelessWidget {
   final TrackedBill bill;
   final bool details;
   final VoidCallback onCopy;
+  final VoidCallback onPrivateCopy, onBillCopy;
   const _Receipt({
+    required this.onPrivateCopy,
+    required this.onBillCopy,
     required this.part,
     required this.bill,
     required this.details,
@@ -2762,7 +2925,20 @@ class _Receipt extends StatelessWidget {
               ),
             ),
           ],
-          if (details) _Activity(o, onCopy),
+          if (details) ...[
+            _Activity(o, onCopy),
+            TextButton.icon(
+              icon: const Icon(Icons.lock_outline, size: 16),
+              label: const Text('Copy private ID for another phone'),
+              onPressed: onPrivateCopy,
+            ),
+            if (bill.id.isBill)
+              TextButton.icon(
+                icon: const Icon(Icons.lock_outline, size: 16),
+                label: const Text('Copy private ID for the whole bill'),
+                onPressed: onBillCopy,
+              ),
+          ],
         ],
       ),
       footer: _Button('Done', () => Navigator.pop(context)),
@@ -2813,8 +2989,7 @@ class _RatingState extends State<_Rating> {
       if (mounted)
         setState(() {
           _sending = false;
-          _error =
-          e is HubOrderError
+          _error = e is HubOrderError
               ? e.message
               : 'Could not submit your rating. Please try again.';
         });
@@ -2828,8 +3003,7 @@ class _RatingState extends State<_Rating> {
       context,
       o.timeline.where((e) => e.status == 'completed').lastOrNull?.at,
     );
-    final traits =
-    _stars >= 4
+    final traits = _stars >= 4
         ? ['Tasty food', 'On time', 'Well packed']
         : [
       'Food quality',
@@ -2881,8 +3055,7 @@ class _RatingState extends State<_Rating> {
                 for (int i = 1; i <= 5; i++)
                   IconButton(
                     tooltip: '$i ${i == 1 ? 'star' : 'stars'}',
-                    onPressed:
-                    _sending
+                    onPressed: _sending
                         ? null
                         : () => setState(() {
                       _stars = i;
@@ -2894,8 +3067,7 @@ class _RatingState extends State<_Rating> {
                       i <= _stars
                           ? Icons.star_rounded
                           : Icons.star_border_rounded,
-                      color:
-                      i <= _stars
+                      color: i <= _stars
                           ? const Color(0xfff5ab20)
                           : const Color(0xffcebfc0),
                     ),
@@ -2936,8 +3108,7 @@ class _RatingState extends State<_Rating> {
                     side: BorderSide(
                       color: _traits.contains(label) ? _red : _line,
                     ),
-                    onSelected:
-                    _sending
+                    onSelected: _sending
                         ? null
                         : (v) => setState(() {
                       if (v) {
@@ -3138,13 +3309,11 @@ class _EditorState extends State<_Editor> {
           items: items,
         );
         if (!price.ok)
-          failure =
-          price.errors.isEmpty
+          failure = price.errors.isEmpty
               ? 'Some items are unavailable.'
               : price.errors.join('\n');
       } catch (e) {
-        failure =
-        e is HubOrderError
+        failure = e is HubOrderError
             ? e.message
             : 'Could not update the total. Check your connection and retry.';
       }
@@ -3230,9 +3399,7 @@ class _EditorState extends State<_Editor> {
       final msg = e.toString();
       final validation = msg.endsWith('(422)') || msg.endsWith('(409)');
       setState(
-            () =>
-        _error =
-        e is HubOrderError
+            () => _error = e is HubOrderError
             ? e.message
             : validation
             ? msg.replaceFirst('Exception: ', '')
@@ -3275,8 +3442,7 @@ class _EditorState extends State<_Editor> {
                   IconButton(
                     tooltip: 'Remove one ${dish.name}',
                     visualDensity: VisualDensity.compact,
-                    onPressed:
-                    locked || dish.qty <= 0
+                    onPressed: locked || dish.qty <= 0
                         ? null
                         : () => _change(() => dish.qty--),
                     icon: const Icon(Icons.remove_rounded, size: 19),
@@ -3285,8 +3451,7 @@ class _EditorState extends State<_Editor> {
                   IconButton(
                     tooltip: 'Add one ${dish.name}',
                     visualDensity: VisualDensity.compact,
-                    onPressed:
-                    locked || dish.qty >= 30
+                    onPressed: locked || dish.qty >= 30
                         ? null
                         : () => _change(() => dish.qty++),
                     icon: const Icon(Icons.add_rounded, size: 19),
@@ -3326,8 +3491,9 @@ class _EditorState extends State<_Editor> {
       final reason = _lock(snapshot);
       final locked = _busy || reason != null;
       final count = _dishes.fold<int>(0, (total, d) => total + d.qty);
-      final candidates =
-      _menu.where((m) => !_dishes.any((d) => d.id == m.id)).toList();
+      final candidates = _menu
+          .where((m) => !_dishes.any((d) => d.id == m.id))
+          .toList();
       return _Sheet(
         title: 'Edit order',
         busy: _busy,
@@ -3349,8 +3515,7 @@ class _EditorState extends State<_Editor> {
               const LinearProgressIndicator(minHeight: 2)
             else if (_menuError != null)
               TextButton(
-                onPressed:
-                locked
+                onPressed: locked
                     ? null
                     : () {
                   setState(() => _loadingMenu = true);
@@ -3360,8 +3525,9 @@ class _EditorState extends State<_Editor> {
               )
             else if (candidates.isNotEmpty) ...[
                 TextButton.icon(
-                  onPressed:
-                  locked ? null : () => setState(() => _adding = !_adding),
+                  onPressed: locked
+                      ? null
+                      : () => setState(() => _adding = !_adding),
                   icon: Icon(_adding ? Icons.expand_less : Icons.add),
                   label: Text(_adding ? 'Hide menu' : 'Add items'),
                 ),
@@ -3375,8 +3541,7 @@ class _EditorState extends State<_Editor> {
                       ),
                       subtitle: Text(_money(dish.price, _currency)),
                       trailing: const Icon(Icons.add_circle_outline, color: _red),
-                      onTap:
-                      locked
+                      onTap: locked
                           ? null
                           : () => _change(() {
                         dish.qty = 1;
